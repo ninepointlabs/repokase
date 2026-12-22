@@ -5,6 +5,7 @@ pkgbase = repokase
 	url = https://github.com/ninepointlabs/repokase
 	arch = any
 	license = MIT
+	checkdepends = git
 	checkdepends = python-pytest
 	checkdepends = python-pytest-asyncio
 	checkdepends = python-respx
