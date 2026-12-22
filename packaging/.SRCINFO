@@ -15,6 +15,7 @@ pkgbase = repokase
 	makedepends = python-wheel
 	depends = python
 	depends = pyside6
+	depends = qt6-svg
 	depends = python-httpx
 	depends = python-qasync
 	depends = python-secretstorage

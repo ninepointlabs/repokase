@@ -60,6 +60,7 @@ jobs:
             git \
             python \
             pyside6 \
+            qt6-svg \
             python-httpx \
             python-qasync \
             python-secretstorage \
