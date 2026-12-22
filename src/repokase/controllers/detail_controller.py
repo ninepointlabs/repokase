@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 # Selection moves fast with j/k; only fetch once it settles.
 FETCH_DEBOUNCE_MS = 350
 RUNS_STALE_S = 120
+README_STALE_S = 600
 WRITE_PERMISSIONS = {"ADMIN", "MAINTAIN"}
 
 
@@ -63,6 +64,7 @@ def explain(exc: Exception, action: str, access: str = "admin or maintain") -> s
 class DetailController(QObject):
     changed = Signal()  # selected repo
     runsChanged = Signal()
+    readmeChanged = Signal()
     topicsChanged = Signal()  # topic save state only
 
     def __init__(self, auth: AuthController, repos: RepoController, parent=None):
@@ -75,9 +77,16 @@ class DetailController(QObject):
         self._runs_loading = False
         self._runs_error = ""
         self._runs_synced = ""
+        self._readme = ""
+        self._readme_name = ""
+        self._readme_url = ""
+        self._readme_loading = False
+        self._readme_error = ""
+        self._readme_synced = ""
         self._topics_busy = False
         self._topics_error = ""
         self._runs_task: asyncio.Task | None = None
+        self._readme_task: asyncio.Task | None = None
         self._topics_task: asyncio.Task | None = None
 
         self._debounce = QTimer(self)
@@ -97,11 +106,16 @@ class DetailController(QObject):
         self._node_id = node_id
         if self._runs_task and not self._runs_task.done():
             self._runs_task.cancel()
+        if self._readme_task and not self._readme_task.done():
+            self._readme_task.cancel()
         self._runs_error = ""
         self._runs_loading = False
+        self._readme_error = ""
+        self._readme_loading = False
         self._set_topics(error="")
         self._reload_repo()
         self._load_cached_runs()
+        self._load_cached_readme()
         if node_id:
             self._debounce.start()
         else:
@@ -123,9 +137,62 @@ class DetailController(QObject):
             self._runs_synced = sync.get("last_success") or ""
         self.runsChanged.emit()
 
+    def _load_cached_readme(self) -> None:
+        account_id = self._auth.account_id
+        if not self._node_id or account_id is None:
+            self._readme, self._readme_name, self._readme_url, self._readme_synced = "", "", "", ""
+        else:
+            conn = self._repos.conn
+            row = store.load_readme(conn, account_id, self._node_id)
+            sync = store.get_sync(conn, account_id, f"readme:{self._node_id}") or {}
+            self._readme_synced = sync.get("last_success") or ""
+            if row:
+                self._readme = row.get("content") or ""
+                self._readme_name = row.get("name") or "README.md"
+                self._readme_url = row.get("html_url") or ""
+            else:
+                self._readme, self._readme_name, self._readme_url = "", "", ""
+        self.readmeChanged.emit()
+
     def _fetch_if_stale(self) -> None:
         if self._node_id and _age_s(self._runs_synced) > RUNS_STALE_S:
             self.refreshRuns()
+        if self._node_id and _age_s(self._readme_synced) > README_STALE_S:
+            self.refreshReadme()
+
+    # --------------------------------------------------------------- readme
+    @Slot()
+    def refreshReadme(self) -> None:
+        if not self._repo:
+            return
+        if self._readme_task and not self._readme_task.done():
+            self._readme_task.cancel()
+        self._readme_task = asyncio.ensure_future(self._fetch_readme(self._node_id, self._repo["full_name"]))
+
+    async def _fetch_readme(self, node_id: str, full_name: str) -> None:
+        account_id = self._auth.account_id
+        self._readme_loading, self._readme_error = True, ""
+        self.readmeChanged.emit()
+        try:
+            readme = await rest.fetch_readme(self._auth.api, full_name)
+        except asyncio.CancelledError:
+            raise
+        except AuthExpired:
+            await self._auth.expire_session()
+            return
+        except Exception as exc:  # noqa: BLE001
+            if node_id == self._node_id:
+                self._readme_loading, self._readme_error = False, explain(exc, "load README")
+                self.readmeChanged.emit()
+            if not isinstance(exc, ApiError):
+                log.exception("README fetch failed")
+            return
+        if account_id is None:
+            return
+        store.save_readme(self._repos.conn, account_id, node_id, readme)
+        if node_id == self._node_id:
+            self._readme_loading = False
+            self._load_cached_readme()
 
     # ----------------------------------------------------------------- runs
     @Slot()
@@ -246,3 +313,9 @@ class DetailController(QObject):
     runsLoading = Property(bool, lambda self: self._runs_loading, notify=runsChanged)
     runsError = Property(str, lambda self: self._runs_error, notify=runsChanged)
     runsSynced = Property(str, lambda self: self._runs_synced, notify=runsChanged)
+    readme = Property(str, lambda self: self._readme, notify=readmeChanged)
+    readmeName = Property(str, lambda self: self._readme_name, notify=readmeChanged)
+    readmeUrl = Property(str, lambda self: self._readme_url, notify=readmeChanged)
+    readmeLoading = Property(bool, lambda self: self._readme_loading, notify=readmeChanged)
+    readmeError = Property(str, lambda self: self._readme_error, notify=readmeChanged)
+    readmeSynced = Property(str, lambda self: self._readme_synced, notify=readmeChanged)

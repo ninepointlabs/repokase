@@ -90,7 +90,14 @@ def main(argv: list[str] | None = None) -> int:
     from .cache import db
     from .controllers.auth_controller import AuthController
     from .controllers.actions_controller import ActionsController
+    from .controllers.code_controller import CodeController
     from .controllers.detail_controller import DetailController
+    from .controllers.explore_controller import ExploreController
+    from .controllers.inbox_controller import InboxController
+    from .controllers.issues_controller import IssuesController
+    from .controllers.local_git_controller import LocalGitController
+    from .controllers.pulls_controller import PullsController
+    from .controllers.releases_controller import ReleasesController
     from .controllers.repo_controller import AccountCache, RepoController
     from .controllers.traffic_controller import TrafficController
     from .controllers.workflows_controller import WorkflowsController
@@ -167,6 +174,13 @@ def main(argv: list[str] | None = None) -> int:
     actions = ActionsController(auth, repos)
     traffic = TrafficController(auth, repos)
     workflows = WorkflowsController(auth, repos, detail)
+    issues = IssuesController(auth, repos)
+    pulls = PullsController(auth, repos)
+    inbox = InboxController(auth)
+    code = CodeController(auth, repos)
+    releases = ReleasesController(auth, repos)
+    explore = ExploreController(auth, repos, detail)
+    local_git_ctrl = LocalGitController(repos, detail)
     qmlRegisterSingletonInstance(AppInfo, "Repokase", 1, 0, "App", info)
     qmlRegisterSingletonInstance(Theme, "Repokase", 1, 0, "Theme", theme)
     qmlRegisterSingletonInstance(AuthController, "Repokase", 1, 0, "Auth", auth)
@@ -175,6 +189,13 @@ def main(argv: list[str] | None = None) -> int:
     qmlRegisterSingletonInstance(ActionsController, "Repokase", 1, 0, "Actions", actions)
     qmlRegisterSingletonInstance(TrafficController, "Repokase", 1, 0, "Traffic", traffic)
     qmlRegisterSingletonInstance(WorkflowsController, "Repokase", 1, 0, "Workflows", workflows)
+    qmlRegisterSingletonInstance(IssuesController, "Repokase", 1, 0, "Issues", issues)
+    qmlRegisterSingletonInstance(PullsController, "Repokase", 1, 0, "Pulls", pulls)
+    qmlRegisterSingletonInstance(InboxController, "Repokase", 1, 0, "Inbox", inbox)
+    qmlRegisterSingletonInstance(CodeController, "Repokase", 1, 0, "Code", code)
+    qmlRegisterSingletonInstance(ReleasesController, "Repokase", 1, 0, "Releases", releases)
+    qmlRegisterSingletonInstance(ExploreController, "Repokase", 1, 0, "Explore", explore)
+    qmlRegisterSingletonInstance(LocalGitController, "Repokase", 1, 0, "LocalGit", local_git_ctrl)
 
     engine = QQmlApplicationEngine()
     qml_warnings: list[str] = []

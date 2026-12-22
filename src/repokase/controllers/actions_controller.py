@@ -31,6 +31,7 @@ class ActionsController(QObject):
     # message for the status bar
     done = Signal(str)
     deleted = Signal(str)
+    created = Signal(str)
     # A scope is missing: QML runs re-authorization, then retries.
     scopeNeeded = Signal(str, str)
 
@@ -92,6 +93,7 @@ class ActionsController(QObject):
         if account_id is not None:
             store.update_repo_fields(self._repos.conn, account_id, node_id, fields)
         self._repos.source.update_repo(node_id, **{k: v for k, v in fields.items() if k in store.MUTABLE_REPO_FIELDS})
+        self._repos.refresh_owners()
         self._repos.repoUpdated.emit(node_id)
 
     # -------------------------------------------------------------- queries
@@ -127,6 +129,61 @@ class ActionsController(QObject):
         }
 
     # -------------------------------------------------------------- actions
+    @Slot(result="QVariantList")
+    def createOwners(self) -> list:
+        """Personal account first, then known organizations (for Create Repo)."""
+        login = self._auth.property("login") or ""
+        out = []
+        if login:
+            out.append({"login": login, "isOrg": False})
+        for org in self._repos.property("organizations") or []:
+            if org.get("login") and org["login"] != login:
+                out.append({"login": org["login"], "isOrg": True})
+        return out
+
+    @Slot(str, str, str, str, bool, str)
+    def createRepo(
+        self,
+        name: str,
+        description: str,
+        visibility: str,
+        owner: str,
+        auto_init: bool,
+        license_template: str,
+    ) -> None:
+        login = self._auth.property("login") or ""
+        target_owner = (owner or "").strip()
+        is_org = bool(target_owner and target_owner.lower() != login.lower())
+
+        def success(new_repo: dict):
+            account_id = self._auth.account_id
+            if account_id is not None and new_repo.get("node_id"):
+                store.upsert_repo(self._repos.conn, account_id, new_repo)
+                self._repos.source.add_repo(new_repo)
+                self._repos.refresh_owners()
+                self._repos.reposReloaded.emit()
+                self.created.emit(new_repo["node_id"])
+            return f"Created {new_repo.get('full_name') or name}"
+
+        self._start(
+            "Creating repository…",
+            self._run(
+                "create the repository",
+                "",
+                lambda: api.create_repo(
+                    self._auth.api,
+                    name,
+                    description=description,
+                    visibility=visibility,
+                    owner=target_owner,
+                    owner_is_org=is_org,
+                    auto_init=auto_init,
+                    license_template=license_template,
+                ),
+                success,
+            ),
+        )
+
     @Slot(str, bool)
     def setArchived(self, node_id: str, archived: bool) -> None:
         repo = self._repo(node_id)

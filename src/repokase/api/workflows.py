@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from urllib.parse import quote
 
+import httpx
 import yaml
 
 from .client import GitHubClient
-from .errors import ApiError, NotFound
+from .errors import ApiError, NetworkError, NotFound
 from .rest import _repo_path
 
 log = logging.getLogger(__name__)
 
 INPUT_TYPES = {"string", "boolean", "choice", "number", "environment"}
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+MAX_LOG_CHARS = 180_000
 
 
 def _on_block(doc: dict):
@@ -137,3 +141,60 @@ async def dispatch(client: GitHubClient, full_name: str, workflow_id: int, ref: 
 async def run_action(client: GitHubClient, full_name: str, run_id: int, action: str) -> None:
     endpoint = {"rerun": "rerun", "rerun-failed": "rerun-failed-jobs", "cancel": "cancel"}[action]
     await client.rest("POST", f"{_repo_path(full_name)}/actions/runs/{int(run_id)}/{endpoint}")
+
+
+def normalize_job(job: dict) -> dict:
+    steps = [
+        {
+            "number": int(s.get("number") or 0),
+            "name": s.get("name") or "",
+            "status": s.get("status") or "",
+            "conclusion": s.get("conclusion") or "",
+        }
+        for s in (job.get("steps") or [])
+        if isinstance(s, dict)
+    ]
+    return {
+        "id": int(job.get("id") or 0),
+        "name": job.get("name") or "Job",
+        "status": job.get("status") or "",
+        "conclusion": job.get("conclusion") or "",
+        "started_at": job.get("started_at") or "",
+        "completed_at": job.get("completed_at") or "",
+        "html_url": job.get("html_url") or "",
+        "steps": steps,
+    }
+
+
+async def list_run_jobs(client: GitHubClient, full_name: str, run_id: int) -> list[dict]:
+    body = await client.rest(
+        "GET", f"{_repo_path(full_name)}/actions/runs/{int(run_id)}/jobs", params={"per_page": 100}
+    )
+    return [normalize_job(j) for j in ((body or {}).get("jobs") or []) if isinstance(j, dict)]
+
+
+def strip_ansi(text: str) -> str:
+    return _ANSI_RE.sub("", text)
+
+
+async def get_job_logs(client: GitHubClient, full_name: str, job_id: int) -> str:
+    """Fetch plain-text logs for a workflow job, handling GitHub's 302 redirect cleanly."""
+    path = f"{_repo_path(full_name)}/actions/jobs/{int(job_id)}/logs"
+    resp = await client.request("GET", path)
+    if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+        location = resp.headers["location"]
+        try:
+            # Signed storage URL: must NOT send GitHub Authorization header.
+            log_resp = await client._http.get(location)
+        except httpx.TransportError as exc:
+            raise NetworkError(str(exc)) from exc
+        if log_resp.status_code >= 400:
+            raise ApiError(f"Could not download job logs (HTTP {log_resp.status_code}).", log_resp.status_code)
+        raw = log_resp.text
+    else:
+        raw = resp.text
+    cleaned = strip_ansi(raw)
+    if len(cleaned) > MAX_LOG_CHARS:
+        # Keep the tail of the log where errors almost always appear.
+        cleaned = "… (earlier log lines truncated)\n\n" + cleaned[-MAX_LOG_CHARS:]
+    return cleaned

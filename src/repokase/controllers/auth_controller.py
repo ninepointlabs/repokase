@@ -219,6 +219,10 @@ class AuthController(QObject):
         scopes = self.current_scopes()
         return self._state == "signedIn" and bool(scopes) and config.ORG_SCOPE not in scopes
 
+    def _needs_notifications_scope(self) -> bool:
+        scopes = self.current_scopes()
+        return self._state == "signedIn" and bool(scopes) and config.NOTIFICATIONS_SCOPE not in scopes
+
     @Slot(str, str)
     def requestScope(self, scope: str, reason: str) -> None:
         """Re-authorize in place with one more scope (e.g. delete_repo).
@@ -381,6 +385,7 @@ class AuthController(QObject):
         notify=changed,
     )
     needsOrgScope = Property(bool, _needs_org_scope, notify=changed)
+    needsNotificationsScope = Property(bool, _needs_notifications_scope, notify=changed)
     appAccessUrl = Property(str, lambda self: config.app_access_url(), constant=True)
     rateRemaining = Property(int, lambda self: self._rate.remaining if self._rate and self._rate.remaining is not None else -1, notify=changed)
     rateLimit = Property(int, lambda self: self._rate.limit if self._rate and self._rate.limit else -1, notify=changed)

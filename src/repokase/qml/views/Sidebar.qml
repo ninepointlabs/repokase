@@ -4,35 +4,40 @@ import QtQuick.Templates as T
 import Repokase
 import "../components"
 
-// Category filter list. Keys: arrows/j/k move, Enter select, n new,
-// F2 rename, Delete remove, Alt+Up/Down reorder.
-// Below it, organizations that own repos in the list. Keys: arrows/j/k move,
-// Enter filter (again to clear), o open on GitHub.
+// Left navigation rail: top-level views (Attention, Repositories),
+// local categories, and GitHub organizations.
 Rectangle {
     id: root
     property var dialogs
+    property string activeSection: "attention" // attention | repos
+    property bool inWorkspace: false
+    signal navigate(string section)
 
     color: Theme.bgSunken
-    // About 22 characters, but never narrower than the widest fixed control,
-    // or the column overflows and clips the counts.
     implicitWidth: Math.ceil(Math.max(22 * Theme.fontBody * 0.62 + 2 * Theme.rowPaddingX,
                             missingOrg.implicitWidth + missingOrg.Layout.leftMargin + Theme.rowPaddingX + Theme.borderWidth))
 
     readonly property var entries: [
-        { id: -1, name: "All repositories", count: Repos.total, fixed: true },
         { id: 0, name: "Uncategorized", count: Repos.uncategorized, fixed: true },
     ].concat(Repos.categories.map((c) => ({ id: c.id, name: c.name, count: c.count, position: c.position, fixed: false })))
 
     function focusList() { list.forceActiveFocus(Qt.TabFocusReason) }
+    function toggleCategoryFilter(cid) {
+        Repos.list.category = Repos.list.category === cid ? -1 : cid
+        root.navigate("repos")
+    }
     function orgUrl(login, page) {
         return page === "people" ? "https://github.com/orgs/" + login + "/people"
             : page === "settings" ? "https://github.com/organizations/" + login + "/settings/profile"
             : "https://github.com/" + login
     }
-    function toggleOrg(login) { Repos.list.owner = Repos.list.owner === login ? "" : login }
+    function toggleOrg(login) {
+        Repos.list.owner = Repos.list.owner === login ? "" : login
+        root.navigate("repos")
+    }
     function syncIndex() {
         for (let i = 0; i < entries.length; i++) if (entries[i].id === Repos.list.category) { list.currentIndex = i; return }
-        list.currentIndex = 0
+        list.currentIndex = -1
     }
     onEntriesChanged: Qt.callLater(syncIndex)
     Connections { target: Repos.list; function onChanged() { root.syncIndex() } }
@@ -48,12 +53,75 @@ Rectangle {
         anchors.rightMargin: Theme.borderWidth
         spacing: 0
 
+        // -------------------------------------------------------- views
+        RkText {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.rowPaddingX
+            Layout.rightMargin: Theme.rowPaddingX
+            Layout.topMargin: Theme.spaceLg
+            Layout.bottomMargin: Theme.spaceSm
+            text: "VIEWS"
+            role: "caption"
+            muted: true
+            font.letterSpacing: 1
+        }
+
+        NavRow {
+            label: "Needs attention"
+            active: !root.inWorkspace && root.activeSection === "attention"
+            badgeText: Repos.attentionItems.length > 0 ? String(Repos.attentionItems.length) : ""
+            badgeTone: (Repos.attentionStats.security > 0 || Repos.attentionStats.ci > 0) ? Theme.danger : Theme.warning
+            onClicked: root.navigate("attention")
+        }
+        NavRow {
+            label: "Inbox"
+            active: !root.inWorkspace && root.activeSection === "inbox"
+            badgeText: Inbox.unreadCount > 0 ? String(Inbox.unreadCount) : ""
+            badgeTone: Theme.accent
+            onClicked: root.navigate("inbox")
+        }
+        NavRow {
+            label: "Repositories"
+            active: !root.inWorkspace && root.activeSection === "repos" && Repos.list.category === -1 && Repos.list.owner === ""
+            countText: String(Repos.total)
+            onClicked: {
+                Repos.list.category = -1
+                Repos.list.owner = ""
+                root.navigate("repos")
+            }
+        }
+        NavRow {
+            label: "Pull requests"
+            active: !root.inWorkspace && root.activeSection === "pulls"
+            countText: Repos.attentionStats.openPrs > 0 ? String(Repos.attentionStats.openPrs) : ""
+            onClicked: root.navigate("pulls")
+        }
+        NavRow {
+            label: "Issues"
+            active: !root.inWorkspace && root.activeSection === "issues"
+            countText: Repos.attentionStats.openIssues > 0 ? String(Repos.attentionStats.openIssues) : ""
+            onClicked: root.navigate("issues")
+        }
+        NavRow {
+            label: "Explore"
+            active: !root.inWorkspace && root.activeSection === "explore"
+            onClicked: root.navigate("explore")
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.spaceMd
+            implicitHeight: Theme.borderWidth
+            color: Theme.border
+        }
+
+        // --------------------------------------------------- categories
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.rowPaddingX
             Layout.rightMargin: Theme.spaceSm
-            Layout.topMargin: Theme.spaceLg
-            Layout.bottomMargin: Theme.spaceSm
+            Layout.topMargin: Theme.spaceMd
+            Layout.bottomMargin: Theme.spaceXs
             RkText { Layout.fillWidth: true; text: "CATEGORIES"; role: "caption"; muted: true; font.letterSpacing: 1 }
             RkButton {
                 variant: "ghost"
@@ -88,7 +156,7 @@ Rectangle {
                 } else if (e.key === Qt.Key_K) {
                     decrementCurrentIndex()
                 } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
-                    if (c) Repos.list.category = c.id
+                    if (c) root.toggleCategoryFilter(c.id)
                 } else if (e.key === Qt.Key_N) {
                     root.dialogs.create(root.focusList)
                 } else if (e.key === Qt.Key_F2) {
@@ -103,7 +171,7 @@ Rectangle {
                 id: entry
                 required property var modelData
                 required property int index
-                readonly property bool active: Repos.list.category === modelData.id
+                readonly property bool active: !root.inWorkspace && root.activeSection === "repos" && Repos.list.category === modelData.id
                 width: ListView.view.width
                 height: Theme.controlHeight
 
@@ -154,38 +222,18 @@ Rectangle {
                     id: mouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: (m) => {
                         list.currentIndex = entry.index
-                        Repos.list.category = entry.modelData.id
+                        root.toggleCategoryFilter(entry.modelData.id)
                     }
                     onDoubleClicked: if (!entry.modelData.fixed) root.dialogs.rename(entry.modelData.id, entry.modelData.name, root.focusList)
                 }
             }
         }
 
-        RkText {
-            Layout.fillWidth: true
-            Layout.margins: Theme.rowPaddingX
-            visible: Repos.categories.length === 0
-            text: "Press n to create a category, then 1–9 in the list to assign."
-            role: "caption"
-            muted: true
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-        RkText {
-            Layout.fillWidth: true
-            Layout.margins: Theme.rowPaddingX
-            visible: Repos.categories.length > 0
-            text: "n new · F2 rename · Del remove · Alt+↑↓ move"
-            role: "caption"
-            muted: true
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
-        // ------------------------------------------------------ organizations
+        // ------------------------------------------------ organizations
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: Theme.borderWidth
@@ -195,15 +243,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.rowPaddingX
             Layout.rightMargin: Theme.spaceSm
-            Layout.topMargin: Theme.spaceLg
-            Layout.bottomMargin: Theme.spaceSm
+            Layout.topMargin: Theme.spaceMd
+            Layout.bottomMargin: Theme.spaceXs
             RkText { Layout.fillWidth: true; text: "ORGANIZATIONS"; role: "caption"; muted: true; font.letterSpacing: 1 }
             RkButton {
                 variant: "ghost"
                 text: "+"
                 implicitWidth: Theme.controlHeight
                 focusPolicy: Qt.TabFocus
-                // GitHub's API cannot create organizations; this is the web form.
                 onClicked: Repos.openUrl("https://github.com/account/organizations/new")
                 Accessible.name: "New organization on GitHub"
             }
@@ -212,7 +259,7 @@ Rectangle {
         ListView {
             id: orgList
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(count, 6) * Theme.controlHeight
+            Layout.preferredHeight: Math.min(count, 5) * Theme.controlHeight
             visible: count > 0
             clip: true
             activeFocusOnTab: true
@@ -238,7 +285,7 @@ Rectangle {
                 id: org
                 required property var modelData
                 required property int index
-                readonly property bool active: Repos.list.owner === modelData.login
+                readonly property bool active: !root.inWorkspace && root.activeSection === "repos" && Repos.list.owner === modelData.login
                 width: ListView.view.width
                 height: Theme.controlHeight
 
@@ -271,44 +318,87 @@ Rectangle {
                     id: orgMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: { orgList.currentIndex = org.index; root.toggleOrg(org.modelData.login) }
                 }
             }
         }
 
-        // Links for the organization the list is filtered to.
         Flow {
             id: orgLinks
             readonly property string login: Repos.organizations.some((o) => o.login === Repos.list.owner) ? Repos.list.owner : ""
             Layout.fillWidth: true
             Layout.leftMargin: Theme.rowPaddingX
             Layout.rightMargin: Theme.rowPaddingX
-            Layout.topMargin: Theme.spaceSm
+            Layout.topMargin: Theme.spaceXs
             visible: login.length > 0
-            spacing: Theme.spaceSm
-            RkButton { text: "GitHub"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login)) }
-            RkButton { text: "People"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login, "people")) }
-            RkButton { text: "Settings"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login, "settings")) }
+            spacing: Theme.spaceXs
+            RkButton { text: "GitHub ↗"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login)) }
+            RkButton { text: "People ↗"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login, "people")) }
+            RkButton { text: "Settings ↗"; variant: "ghost"; onClicked: Repos.openUrl(root.orgUrl(orgLinks.login, "settings")) }
         }
-        // Organizations that restrict third-party apps are invisible until approved.
+
         RkButton {
             id: missingOrg
             Layout.leftMargin: Theme.rowPaddingX - Theme.spaceSm
-            Layout.topMargin: Theme.spaceSm
+            Layout.topMargin: Theme.spaceXs
+            Layout.bottomMargin: Theme.spaceMd
             variant: "ghost"
             text: "Missing an organization?"
             onClicked: Repos.openUrl(Auth.appAccessUrl)
             Accessible.description: "Opens GitHub's page for granting Repokase access to your organizations"
         }
-        RkText {
-            Layout.fillWidth: true
-            Layout.margins: Theme.rowPaddingX
-            text: orgList.count > 0 ? "Enter filter · o open on GitHub"
-                : "Organizations appear here once they own a repository you can see. + creates one on GitHub."
-            role: "caption"
-            muted: true
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+    }
+
+    component NavRow: T.AbstractButton {
+        id: nr
+        property string label: ""
+        property bool active: false
+        property string countText: ""
+        property string badgeText: ""
+        property color badgeTone: Theme.accent
+
+        Layout.fillWidth: true
+        implicitHeight: Theme.controlHeight
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Keys.onReturnPressed: clicked()
+
+        background: Item {
+            Rectangle {
+                anchors.fill: parent
+                color: nr.active ? Theme.selectedFill : nr.hovered ? Theme.hoverFill : "transparent"
+            }
+            Rectangle {
+                visible: nr.active
+                width: 2
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                color: Theme.accent
+            }
+            RkFocusFrame { shown: nr.activeFocus && nr.focusReason !== Qt.MouseFocusReason; anchors.margins: 0 }
         }
+        contentItem: RowLayout {
+            spacing: Theme.spaceMd
+            RkText {
+                Layout.fillWidth: true
+                text: nr.label
+                color: nr.active ? Theme.accent : Theme.fg
+                font.weight: nr.active ? Font.DemiBold : Font.Normal
+            }
+            RkBadge {
+                visible: nr.badgeText.length > 0
+                text: nr.badgeText
+                tone: nr.badgeTone
+                filled: true
+            }
+            RkText {
+                visible: nr.countText.length > 0 && nr.badgeText.length === 0
+                text: nr.countText
+                role: "small"
+                muted: true
+            }
+        }
+        leftPadding: Theme.rowPaddingX
+        rightPadding: Theme.rowPaddingX
     }
 }

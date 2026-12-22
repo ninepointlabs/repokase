@@ -46,14 +46,14 @@ def conn():
 def test_migrations_apply_and_are_idempotent(tmp_path):
     path = tmp_path / "cache.db"
     c = db.connect(path)
-    assert db.schema_version(c) == 2
+    assert db.schema_version(c) == 3
     tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"account", "repo", "repo_topic", "category", "repo_category", "workflow_run",
+    assert {"account", "repo", "repo_topic", "repo_readme", "category", "repo_category", "workflow_run",
             "sync_state", "setting", "traffic_daily", "traffic_referrer", "workflow", "health"} <= tables
     assert "owner_is_org" in {r["name"] for r in c.execute("PRAGMA table_info(repo)")}
     c.close()
     c = db.connect(path)  # reopen: no re-apply, no error
-    assert db.schema_version(c) == 2
+    assert db.schema_version(c) == 3
     assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     c.close()
 
@@ -214,7 +214,7 @@ def test_open_cache_keeps_a_healthy_cache(tmp_path):
 def test_open_cache_creates_a_missing_cache(tmp_path):
     c, notice = db.open_cache(tmp_path / "new" / "repokase.db")
     assert notice == ""
-    assert db.schema_version(c) == 2
+    assert db.schema_version(c) == 3
     c.close()
 
 
@@ -240,7 +240,7 @@ def test_open_cache_moves_a_damaged_cache_aside_and_rebuilds(tmp_path, damage):
 
     c, notice = db.open_cache(path)
 
-    assert db.schema_version(c) == 2
+    assert db.schema_version(c) == 3
     (broken,) = tmp_path.glob("repokase.db.broken-*")
     assert broken.read_bytes() == original  # kept, not deleted
     assert str(broken) in notice and "damaged" in notice

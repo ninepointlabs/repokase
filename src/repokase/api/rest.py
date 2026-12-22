@@ -1,7 +1,8 @@
-"""REST endpoints GraphQL does not cover well: Actions runs, topics."""
+"""REST endpoints GraphQL does not cover well: Actions runs, topics, READMEs."""
 
 from __future__ import annotations
 
+import base64
 import re
 from urllib.parse import quote
 
@@ -9,6 +10,7 @@ from .client import GitHubClient
 from .errors import ApiError, NotFound
 
 MAX_TOPICS = 20
+MAX_README_CHARS = 120_000
 _TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,49}$")
 
 
@@ -76,3 +78,28 @@ async def replace_topics(client: GitHubClient, full_name: str, topics: list[str]
     names = validate_topics(topics)
     body = await client.rest("PUT", f"{_repo_path(full_name)}/topics", json={"names": names})
     return list((body or {}).get("names", names))
+
+
+async def fetch_readme(client: GitHubClient, full_name: str) -> dict | None:
+    """Fetch and decode the repository's default README, or None if missing."""
+    try:
+        body = await client.rest("GET", f"{_repo_path(full_name)}/readme")
+    except NotFound:
+        return None
+    if not isinstance(body, dict):
+        return None
+    raw = body.get("content") or ""
+    if body.get("encoding") == "base64":
+        try:
+            text = base64.b64decode(raw).decode("utf-8", errors="replace")
+        except ValueError:
+            text = ""
+    else:
+        text = str(raw)
+    if len(text) > MAX_README_CHARS:
+        text = text[:MAX_README_CHARS] + "\n\n… *(README truncated)*"
+    return {
+        "name": body.get("name") or "README.md",
+        "content": text,
+        "html_url": body.get("html_url") or "",
+    }

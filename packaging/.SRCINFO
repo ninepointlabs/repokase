@@ -1,6 +1,6 @@
 pkgbase = repokase
 	pkgdesc = Your repos, chef's choice. A native Omarchy app for managing GitHub repositories
-	pkgver = 0.2.6
+	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/ninepointlabs/repokase
 	arch = any
@@ -23,7 +23,7 @@ pkgbase = repokase
 	optdepends = gnome-keyring: Secret Service provider to store the GitHub token
 	optdepends = kwallet: alternative Secret Service provider
 	optdepends = xdg-utils: open GitHub pages in your browser
-	source = repokase-0.2.6.tar.gz::https://github.com/ninepointlabs/repokase/archive/refs/tags/v0.2.6.tar.gz
-	sha256sums = 0ec4a62cf9d44a48f77de99d91646bdfabe30f582a674a41da5e502ee7468ad0
+	source = repokase-0.3.0.tar.gz::https://github.com/ninepointlabs/repokase/archive/refs/tags/v0.3.0.tar.gz
+	sha256sums = SKIP
 
 pkgname = repokase

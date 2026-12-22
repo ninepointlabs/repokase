@@ -360,6 +360,65 @@ def delete_repo(conn: sqlite3.Connection, account_id: int, node_id: str) -> None
     conn.execute("DELETE FROM repo WHERE account_id=? AND node_id=?", (account_id, node_id))
 
 
+def upsert_repo(conn: sqlite3.Connection, account_id: int, repo: dict) -> None:
+    """Insert or update a single repository (e.g. just created) without touching others."""
+    fetched_at = utcnow()
+    cols = ", ".join(REPO_COLUMNS)
+    marks = ", ".join("?" for _ in REPO_COLUMNS)
+    updates = ", ".join(f"{c}=excluded.{c}" for c in REPO_COLUMNS if c != "node_id")
+    values = [int(bool(repo.get(c))) if c in BOOL_COLUMNS else repo.get(c) for c in REPO_COLUMNS]
+    with transaction(conn):
+        conn.execute(
+            f"""INSERT INTO repo (account_id, {cols}, fetched_at) VALUES (?, {marks}, ?)
+                ON CONFLICT(account_id, node_id) DO UPDATE SET {updates}, fetched_at=excluded.fetched_at""",
+            (account_id, *values, fetched_at),
+        )
+        conn.execute("DELETE FROM repo_topic WHERE account_id=? AND repo_id=?", (account_id, repo["node_id"]))
+        conn.executemany(
+            "INSERT OR IGNORE INTO repo_topic (account_id, repo_id, topic) VALUES (?, ?, ?)",
+            [(account_id, repo["node_id"], t) for t in repo.get("topics", [])],
+        )
+
+
+# ------------------------------------------------------------------- readme
+def save_readme(
+    conn: sqlite3.Connection,
+    account_id: int,
+    repo_id: str,
+    readme: dict | None,
+) -> None:
+    """Cache a repository's README, or mark it missing (`readme=None`)."""
+    now = utcnow()
+    with transaction(conn):
+        if readme is None:
+            conn.execute("DELETE FROM repo_readme WHERE account_id=? AND repo_id=?", (account_id, repo_id))
+        else:
+            conn.execute(
+                """INSERT INTO repo_readme (account_id, repo_id, name, content, html_url, fetched_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(account_id, repo_id) DO UPDATE SET
+                     name=excluded.name, content=excluded.content, html_url=excluded.html_url,
+                     fetched_at=excluded.fetched_at""",
+                (
+                    account_id,
+                    repo_id,
+                    readme.get("name") or "README.md",
+                    readme.get("content") or "",
+                    readme.get("html_url") or "",
+                    now,
+                ),
+            )
+        mark_sync(conn, account_id, f"readme:{repo_id}")
+
+
+def load_readme(conn: sqlite3.Connection, account_id: int, repo_id: str) -> dict | None:
+    row = conn.execute(
+        "SELECT name, content, html_url, fetched_at FROM repo_readme WHERE account_id=? AND repo_id=?",
+        (account_id, repo_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 # ------------------------------------------------------------------ traffic
 def save_traffic(conn: sqlite3.Connection, full_name: str, kind: str, days: list[dict]) -> None:
     """Upsert daily counts. GitHub revises the current day, so later wins."""
