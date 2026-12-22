@@ -12,9 +12,10 @@ DEFAULT_GITHUB_CLIENT_ID = "Ov23liXiZkM9OOZhZdBY"
 # read:org is needed to see organization memberships: without it GitHub
 # silently returns no ORGANIZATION_MEMBER repositories. Tokens from before
 # 0.2.1 lack it; the app offers in-place re-authorization (ORG_SCOPE).
-BASE_SCOPES = ("read:org", "read:user", "repo", "workflow")
+BASE_SCOPES = ("notifications", "read:org", "read:user", "repo", "workflow")
 DELETE_SCOPE = "delete_repo"
 ORG_SCOPE = "read:org"
+NOTIFICATIONS_SCOPE = "notifications"
 
 
 def github_client_id() -> str:

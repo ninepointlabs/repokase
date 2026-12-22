@@ -367,7 +367,7 @@ async def test_reauth_success_swaps_token_and_keeps_session(env, fast_poll):
     auth.reauthorized.connect(lambda: fired.append(1))
     await reauth(auth)
     body = respx.calls[0].request.content.decode()
-    assert "scope=delete_repo+read%3Aorg+read%3Auser+repo+workflow" in body
+    assert "scope=delete_repo+notifications+read%3Aorg+read%3Auser+repo+workflow" in body
     assert fired == [1]
     assert auth._token.access_token == "gho_new" and tokens.load().access_token == "gho_new"
     assert auth.hasScope("delete_repo")
@@ -396,7 +396,7 @@ async def test_reauth_for_org_scope_keeps_existing_scopes(env, fast_poll):
                                 headers={"x-oauth-scopes": "delete_repo, read:org, read:user, repo, workflow"})
     auth.requestScope("read:org", "")
     await asyncio.gather(auth._reauth_task, return_exceptions=True)
-    assert "scope=delete_repo+read%3Aorg+read%3Auser+repo+workflow" in respx.calls[0].request.content.decode()
+    assert "scope=delete_repo+notifications+read%3Aorg+read%3Auser+repo+workflow" in respx.calls[0].request.content.decode()
     assert tokens.load().access_token == "gho_org"
     assert auth.property("needsOrgScope") is False
 

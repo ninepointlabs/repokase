@@ -133,6 +133,19 @@ class RepoListModel(QAbstractListModel):
         self.countChanged.emit()
         return True
 
+    def add_repo(self, repo: dict) -> None:
+        """Insert a newly created repository (or update if already present)."""
+        node_id = repo["node_id"]
+        if node_id in self._row_of:
+            self.update_repo(node_id, **repo)
+            return
+        row = len(self._repos)
+        self.beginInsertRows(QModelIndex(), row, row)
+        self._repos.append(dict(repo))
+        self._row_of[node_id] = row
+        self.endInsertRows()
+        self.countChanged.emit()
+
     def set_repos(self, repos: list[dict]) -> None:
         """Replace contents, emitting fine-grained changes when the set is unchanged."""
         new_ids = [r["node_id"] for r in repos]

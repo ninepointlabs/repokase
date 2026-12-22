@@ -29,6 +29,9 @@ AUTO_REFRESH_MS = 15 * 60 * 1000
 # Opening the app within this window of the last sync skips the startup fetch.
 FRESH_ENOUGH_S = 60
 UI_STATE_KEY = "ui.repoList"
+PREFS_KEY = "ui.preferences"
+STARTUP_VIEWS = ("attention", "repos")
+REPO_VIEW_MODES = ("workspace", "split")
 # Organizations seen in earlier refreshes, per account. An org that blocks
 # third-party apps vanishes from every listing without an error, so ones that
 # go missing are asked about by name (at most MAX_ORG_CHECKS per refresh).
@@ -66,6 +69,7 @@ class RepoController(QObject):
     # One repo changed in place (topics, categories, later: actions).
     repoUpdated = Signal(str)
     marksChanged = Signal()
+    prefsChanged = Signal()
 
     def __init__(self, auth: AuthController, conn: sqlite3.Connection, parent=None):
         super().__init__(parent)
@@ -85,8 +89,14 @@ class RepoController(QObject):
         self._owners: list[str] = []
         self._organizations: list[dict] = []
         self._restricted_orgs: list[str] = []
+        self._attention_items: list[dict] = []
+        self._attention_stats: dict = {"repos": 0, "security": 0, "ci": 0, "stalePrs": 0, "openPrs": 0, "openIssues": 0}
+        self._recent_repos: list[dict] = []
+        self._startup_view = "attention"
+        self._repo_view_mode = "workspace"
         self._task: asyncio.Task | None = None
         self._restoring_ui = False
+        self._load_prefs()
 
         self._timer = QTimer(self)
         self._timer.setInterval(AUTO_REFRESH_MS)
@@ -100,10 +110,41 @@ class RepoController(QObject):
         self._proxy.changed.connect(self._save_ui_state)
 
     # ------------------------------------------------------------ lifecycle
+    def _load_prefs(self) -> None:
+        raw = store.get_setting(self._conn, PREFS_KEY, {}) or {}
+        if isinstance(raw, dict):
+            if raw.get("startupView") in STARTUP_VIEWS:
+                self._startup_view = raw["startupView"]
+            if raw.get("repoViewMode") in REPO_VIEW_MODES:
+                self._repo_view_mode = raw["repoViewMode"]
+
+    def _save_prefs(self) -> None:
+        store.set_setting(
+            self._conn,
+            PREFS_KEY,
+            {"startupView": self._startup_view, "repoViewMode": self._repo_view_mode},
+        )
+
+    def _set_startup_view(self, value: str) -> None:
+        if value not in STARTUP_VIEWS or value == self._startup_view:
+            return
+        self._startup_view = value
+        self._save_prefs()
+        self.prefsChanged.emit()
+
+    def _set_repo_view_mode(self, value: str) -> None:
+        if value not in REPO_VIEW_MODES or value == self._repo_view_mode:
+            return
+        self._repo_view_mode = value
+        self._save_prefs()
+        self.prefsChanged.emit()
+
     def _on_signed_in(self) -> None:
         account_id = self._auth.account_id
         if account_id is None:
             return
+        self._load_prefs()
+        self.prefsChanged.emit()
         self._restoring_ui = True
         self._proxy.restore(store.get_setting(self._conn, UI_STATE_KEY, {}))
         self._restoring_ui = False
@@ -153,9 +194,80 @@ class RepoController(QObject):
         self._owners = sorted(owners, key=lambda o: (o != me, o.lower()))
         orgs = {r["owner"] for r in repos if r.get("owner_is_org")}
         self._organizations = [{"login": o, "count": owners[o]} for o in sorted(orgs, key=str.lower)]
+        self._update_attention(repos)
+
+    def _update_attention(self, repos: list[dict]) -> None:
+        sev_rank = health_api.SEVERITY
+        attention: list[dict] = []
+        sec_repos = ci_repos = stale_repos = open_prs = open_issues = 0
+        active = [r for r in repos if not r.get("is_archived")]
+        for r in active:
+            open_prs += int(r.get("open_prs") or 0)
+            open_issues += int(r.get("open_issues") or 0)
+            h = r.get("health") or {}
+            flags = [f for f in (h.get("flags") or []) if f.get("severity") in ("critical", "serious", "warning")]
+            if not flags:
+                continue
+            keys = {f.get("key") for f in flags}
+            if "security" in keys:
+                sec_repos += 1
+            if "ci" in keys:
+                ci_repos += 1
+            if "stale_prs" in keys:
+                stale_repos += 1
+            worst = flags[0]
+            suggested_tab = "actions" if worst.get("key") == "ci" else "insights" if worst.get("key") == "security" else "overview"
+            attention.append(
+                {
+                    "node_id": r["node_id"],
+                    "owner": r["owner"],
+                    "name": r["name"],
+                    "full_name": r["full_name"],
+                    "description": r.get("description") or "",
+                    "visibility": r.get("visibility") or "PUBLIC",
+                    "primary_language": r.get("primary_language") or "",
+                    "pushed_at": r.get("pushed_at") or "",
+                    "open_issues": int(r.get("open_issues") or 0),
+                    "open_prs": int(r.get("open_prs") or 0),
+                    "url": r.get("url") or "",
+                    "severity": worst.get("severity", "warning"),
+                    "severity_rank": sev_rank.get(worst.get("severity", "warning"), 0),
+                    "worst": worst,
+                    "flags": flags,
+                    "suggested_tab": suggested_tab,
+                }
+            )
+        attention.sort(key=lambda item: (-item["severity_rank"], -len(item["flags"]), item["full_name"].lower()))
+        self._attention_items = attention
+        self._attention_stats = {
+            "repos": len(attention),
+            "security": sec_repos,
+            "ci": ci_repos,
+            "stalePrs": stale_repos,
+            "openPrs": open_prs,
+            "openIssues": open_issues,
+        }
+        recent = sorted(active, key=lambda r: (r.get("pushed_at") or "", r["full_name"].lower()), reverse=True)[:6]
+        self._recent_repos = [
+            {
+                "node_id": r["node_id"],
+                "owner": r["owner"],
+                "name": r["name"],
+                "full_name": r["full_name"],
+                "description": r.get("description") or "",
+                "visibility": r.get("visibility") or "PUBLIC",
+                "primary_language": r.get("primary_language") or "",
+                "stargazers": int(r.get("stargazers") or 0),
+                "open_issues": int(r.get("open_issues") or 0),
+                "open_prs": int(r.get("open_prs") or 0),
+                "pushed_at": r.get("pushed_at") or "",
+                "health": r.get("health") or {"level": "unknown", "flags": []},
+            }
+            for r in recent
+        ]
 
     def refresh_owners(self) -> None:
-        """A repo moved to another owner in place (transfer)."""
+        """A repo moved to another owner or changed in place."""
         self._update_facets(self._source.repos())
         self.changed.emit()
 
@@ -316,6 +428,16 @@ class RepoController(QObject):
     def repo(self, node_id: str) -> dict:
         return dict(self._source.get_repo(node_id) or {})
 
+    @Slot(str, result=str)
+    def nodeIdFor(self, full_name: str) -> str:
+        target = (full_name or "").lower()
+        if not target:
+            return ""
+        for r in self._source.repos():
+            if (r.get("full_name") or "").lower() == target:
+                return r["node_id"]
+        return ""
+
     @Slot(int, result=int)
     def categoryIdAt(self, position: int) -> int:
         """Category id for keyboard slot 1..9 (sidebar order), or -1."""
@@ -395,6 +517,45 @@ class RepoController(QObject):
     def dismissError(self) -> None:
         self._set(error="")
 
+    @Slot(str, int, result="QVariantList")
+    def searchRepos(self, query: str, limit: int = 12) -> list[dict]:
+        """Fast global repo lookup for the command palette (ignores list filters)."""
+        terms = [t for t in (query or "").lower().split() if t]
+        matches: list[tuple[int, str, dict]] = []
+        for r in self._source.repos():
+            full = (r.get("full_name") or "").lower()
+            name = (r.get("name") or "").lower()
+            haystack = " ".join(
+                filter(None, (full, r.get("description"), r.get("primary_language"), " ".join(r.get("topics") or [])))
+            ).lower()
+            if terms and not all(t in haystack for t in terms):
+                continue
+            # Rank: exact/prefix name matches first, then recent push.
+            score = 0
+            if terms:
+                if name.startswith(terms[0]):
+                    score = 3
+                elif terms[0] in name:
+                    score = 2
+                elif terms[0] in full:
+                    score = 1
+            matches.append((score, r.get("pushed_at") or "", r))
+        matches.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [
+            {
+                "node_id": r["node_id"],
+                "full_name": r["full_name"],
+                "owner": r["owner"],
+                "name": r["name"],
+                "description": r.get("description") or "",
+                "visibility": r.get("visibility") or "PUBLIC",
+                "primary_language": r.get("primary_language") or "",
+                "is_archived": bool(r.get("is_archived")),
+                "health": r.get("health") or {"level": "unknown", "flags": []},
+            }
+            for _, _, r in matches[: max(1, limit)]
+        ]
+
     # ----------------------------------------------------------- properties
     list = Property(QObject, lambda self: self._proxy, constant=True)
     total = Property(int, lambda self: self._source.rowCount(), notify=changed)
@@ -408,6 +569,11 @@ class RepoController(QObject):
     owners = Property("QVariantList", lambda self: self._owners, notify=changed)
     organizations = Property("QVariantList", lambda self: self._organizations, notify=changed)
     restrictedOrgs = Property("QVariantList", lambda self: self._restricted_orgs, notify=changed)
+    attentionItems = Property("QVariantList", lambda self: self._attention_items, notify=changed)
+    attentionStats = Property("QVariantMap", lambda self: self._attention_stats, notify=changed)
+    recentRepos = Property("QVariantList", lambda self: self._recent_repos, notify=changed)
+    startupView = Property(str, lambda self: self._startup_view, _set_startup_view, notify=prefsChanged)
+    repoViewMode = Property(str, lambda self: self._repo_view_mode, _set_repo_view_mode, notify=prefsChanged)
     categories = Property("QVariantList", lambda self: self._categories, notify=categoriesChanged)
     markedCount = Property(int, lambda self: len(self._marked), notify=marksChanged)
     markedIds = Property("QVariantList", lambda self: self.marked_ids(), notify=marksChanged)

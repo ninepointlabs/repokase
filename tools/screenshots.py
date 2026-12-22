@@ -30,6 +30,15 @@ THEMES = Path(os.environ.get("OMARCHY_THEMES", "/usr/share/omarchy/themes"))
 # name: (theme, width, height)
 SCENES = {
     "hero": ("ristretto", 1600, 900),
+    "repos": ("ristretto", 1600, 900),
+    "workspace": ("ristretto", 1600, 900),
+    "code": ("ristretto", 1600, 900),
+    "issues": ("ristretto", 1600, 900),
+    "pr-diff": ("ristretto", 1600, 900),
+    "actions-logs": ("ristretto", 1600, 900),
+    "releases": ("ristretto", 1600, 900),
+    "inbox": ("ristretto", 1600, 900),
+    "explore": ("ristretto", 1600, 900),
     "theme-tokyo-night": ("tokyo-night", 1200, 740),
     "theme-latte": ("catppuccin-latte", 1200, 740),
     "details-traffic": ("ristretto", 1600, 900),
@@ -151,6 +160,40 @@ def build_db(path: Path) -> None:
         for n, (name, status, concl, event, branch, num, ago) in enumerate(RUNS)
     ])
 
+    store.save_readme(conn, aid, "pixel-forge", {
+        "name": "README.md",
+        "html_url": "https://github.com/mira-codes/pixel-forge/blob/main/README.md",
+        "content": (
+            "# Pixel Forge\n\n"
+            "A fast, native **pixel-art editor** built with Qt Quick and C++.\n\n"
+            "## Highlights\n\n"
+            "- **Onion skinning** with customizable tint and frame range\n"
+            "- **Indexed palettes** with Lospec import and live color swapping\n"
+            "- **Tiled & symmetry drawing** for game sprites and tilesets\n"
+            "- **Zero-latency canvas** backed by GPU shaders\n\n"
+            "## Quick start\n\n"
+            "```sh\n"
+            "cmake -B build -DCMAKE_BUILD_TYPE=Release\n"
+            "cmake --build build -j\n"
+            "./build/pixel-forge\n"
+            "```\n\n"
+            "## License\n\n"
+            "Released under GPL-3.0. Contributions and bug reports are welcome.\n"
+        ),
+    })
+    store.save_readme(conn, aid, "hyprglow", {
+        "name": "README.md",
+        "html_url": "https://github.com/mira-codes/hyprglow/blob/main/README.md",
+        "content": (
+            "# hyprglow\n\n"
+            "Animated window borders and soft ambient glow effects for **Hyprland**.\n\n"
+            "## Installation\n\n"
+            "```sh\n"
+            "cargo install --locked hyprglow\n"
+            "```\n"
+        ),
+    })
+
     # 75 days of traffic with a launch spike ~3 weeks ago.
     rnd = random.Random(7)
     today = datetime.now(UTC).date()
@@ -198,7 +241,14 @@ def render(scene: str, db_path: Path, out: Path) -> None:
     from repokase.cache import db
     from repokase.controllers.actions_controller import ActionsController
     from repokase.controllers.auth_controller import AuthController
+    from repokase.controllers.code_controller import CodeController
     from repokase.controllers.detail_controller import DetailController
+    from repokase.controllers.explore_controller import ExploreController
+    from repokase.controllers.inbox_controller import InboxController
+    from repokase.controllers.issues_controller import IssuesController
+    from repokase.controllers.local_git_controller import LocalGitController
+    from repokase.controllers.pulls_controller import PullsController
+    from repokase.controllers.releases_controller import ReleasesController
     from repokase.controllers.repo_controller import AccountCache, RepoController
     from repokase.controllers.traffic_controller import TrafficController
     from repokase.controllers.workflows_controller import WorkflowsController
@@ -236,20 +286,39 @@ def render(scene: str, db_path: Path, out: Path) -> None:
     conn = db.connect(db_path)
     theme_obj = Theme(watch=False)
     auth = AuthController(store=MemoryTokenStore(), http=http, accounts=AccountCache(conn))
-    auth._token = TokenSet("demo", scope="read:org,read:user,repo,workflow")
+    auth._token = TokenSet("demo", scope="notifications,read:org,read:user,repo,workflow")
     repos = RepoController(auth, conn)
     detail = DetailController(auth, repos)
     actions = ActionsController(auth, repos)
     traffic = TrafficController(auth, repos)
     workflows = WorkflowsController(auth, repos, detail)
+    issues = IssuesController(auth, repos)
+    pulls = PullsController(auth, repos)
+    inbox = InboxController(auth)
+    code = CodeController(auth, repos)
+    releases = ReleasesController(auth, repos)
+    explore = ExploreController(auth, repos, detail)
+    lg = LocalGitController(repos, detail)
     repos.refresh = lambda: None
     detail.refreshRuns = lambda: None
+    detail.refreshReadme = lambda: None
+    issues.loadRepo = lambda nid, st="": None
+    pulls.loadRepo = lambda nid, st="": None
+    inbox.refresh = lambda: None
+    code.loadRepo = lambda nid: None
+    releases.loadRepo = lambda nid: None
+    explore.loadStarred = lambda: None
+    explore._check_star = lambda full: asyncio.sleep(0)
     info = AppInfo()
     for cls, name, obj in (
         (AppInfo, "App", info), (Theme, "Theme", theme_obj), (AuthController, "Auth", auth),
         (RepoController, "Repos", repos), (DetailController, "Detail", detail),
         (ActionsController, "Actions", actions), (TrafficController, "Traffic", traffic),
         (WorkflowsController, "Workflows", workflows),
+        (IssuesController, "Issues", issues), (PullsController, "Pulls", pulls),
+        (InboxController, "Inbox", inbox), (CodeController, "Code", code),
+        (ReleasesController, "Releases", releases), (ExploreController, "Explore", explore),
+        (LocalGitController, "LocalGit", lg),
     ):
         qmlRegisterSingletonInstance(cls, "Repokase", 1, 0, name, obj)
 
@@ -295,23 +364,213 @@ def render(scene: str, db_path: Path, out: Path) -> None:
         y = target.mapToItem(body, 0, 0).y() - offset
         flick.setProperty("contentY", max(0, min(y, flick.property("contentHeight") - flick.height())))
 
+    def home_view():
+        return [i for i in walk(win.contentItem()) if i.metaObject().className().startswith("HomeView")][0]
+
+    def open_repo_tab(name, tab="overview"):
+        hv = home_view()
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        QMetaObject.invokeMethod(hv, "openRepo", Q_ARG("QVariant", name), Q_ARG("QVariant", tab))
+        app.processEvents()
+
     async def run():
         await asyncio.sleep(0.8)
+        inbox._items = [
+            {"id": "n1", "unread": True, "reason": "review_requested", "updated_at": iso(0.05),
+             "title": "Add GPU shader cache for onion-skin layers", "type": "PullRequest",
+             "repo_full_name": "mira-codes/pixel-forge", "number": 142, "html_url": "https://github.com/mira-codes/pixel-forge/pull/142"},
+            {"id": "n2", "unread": True, "reason": "mention", "updated_at": iso(0.25),
+             "title": "Border glow clips on fractional scale 1.25x", "type": "Issue",
+             "repo_full_name": "mira-codes/hyprglow", "number": 88, "html_url": "https://github.com/mira-codes/hyprglow/issues/88"},
+            {"id": "n3", "unread": True, "reason": "ci_activity", "updated_at": iso(0.5),
+             "title": "Workflow run failed on main: Terraform plan", "type": "CheckSuite",
+             "repo_full_name": "studio-north/infra", "number": 0, "html_url": "https://github.com/studio-north/infra/actions"},
+        ]
+        inbox._loaded = True
+        inbox.changed.emit()
+
         if scene == "hero":
+            pass
+        elif scene == "inbox":
+            key(Qt.Key_2, Qt.ControlModifier)
+        elif scene == "repos":
+            repos.setProperty("repoViewMode", "split")
+            key(Qt.Key_3, Qt.ControlModifier)
+            await asyncio.sleep(0.2)
             select("pixel-forge")
+        elif scene == "workspace":
+            lg._status = {"exists": True, "path": "/home/mira/Projects/pixel-forge", "branch": "main", "dirty": True, "ahead": 0, "behind": 0}
+            lg.statusChanged.emit()
+            explore._current_starred = True
+            explore.starChanged.emit()
+            open_repo_tab("pixel-forge", "overview")
+        elif scene == "code":
+            code._node_id = "pixel-forge"
+            code._ref = "main"
+            code._branches = ["main", "feat/onion-cache", "release/1.4"]
+            code._tags = ["v1.4.0", "v1.3.2"]
+            code._path = "src/canvas"
+            code._file = {
+                "name": "onion_skin.cpp", "path": "src/canvas/onion_skin.cpp", "size": 1420, "lines": 18,
+                "is_binary": False, "html_url": "https://github.com/mira-codes/pixel-forge/blob/main/src/canvas/onion_skin.cpp",
+                "content": (
+                    "#include \"onion_skin.hpp\"\n\n"
+                    "namespace pf {\n\n"
+                    "void OnionSkinPass::render(FrameBuffer &fb) {\n"
+                    "    const int cur = m_doc->activeFrame();\n"
+                    "    for (int delta = -m_prev; delta <= m_next; ++delta) {\n"
+                    "        if (delta == 0) continue;\n"
+                    "        const auto key = m_doc->frameHash(cur + delta);\n"
+                    "        auto *tex = m_cache.find(key);\n"
+                    "        if (!tex) {\n"
+                    "            tex = m_cache.insert(key, uploadFrame(m_doc->frameAt(cur + delta)));\n"
+                    "        }\n"
+                    "        drawTinted(fb, *tex, tintFor(delta));\n"
+                    "    }\n"
+                    "}\n\n"
+                    "} // namespace pf"
+                ),
+            }
+            code.changed.emit()
+            code.fileChanged.emit()
+            open_repo_tab("pixel-forge", "code")
+        elif scene == "releases":
+            releases._node_id = "pixel-forge"
+            releases._items = [
+                {"id": 10, "tag_name": "v1.4.0", "name": "v1.4.0 — GPU Onion Skinning", "draft": False, "prerelease": False,
+                 "author": "mira-codes", "published_at": iso(3), "html_url": "https://github.com/mira-codes/pixel-forge/releases/tag/v1.4.0",
+                 "body": "### Highlights\n- Hardware-accelerated onion skin cache (< 1ms frame scrub)\n- Lospec palette importer with live swatch preview\n- Wayland fractional scaling fixes",
+                 "assets": [
+                     {"id": 1, "name": "pixel-forge-1.4.0-x86_64.AppImage", "size": 18_400_000, "download_count": 1420, "download_url": "https://github.com/mira-codes/pixel-forge"},
+                     {"id": 2, "name": "pixel-forge-1.4.0-1-x86_64.pkg.tar.zst", "size": 9_120_000, "download_count": 685, "download_url": "https://github.com/mira-codes/pixel-forge"},
+                 ]},
+                {"id": 9, "tag_name": "v1.3.2", "name": "v1.3.2", "draft": False, "prerelease": False,
+                 "author": "mira-codes", "published_at": iso(24), "html_url": "https://github.com/mira-codes/pixel-forge/releases/tag/v1.3.2",
+                 "body": "Fixes PNG export alpha channel when swapping indexed palettes.", "assets": []},
+            ]
+            releases.changed.emit()
+            open_repo_tab("pixel-forge", "releases")
+        elif scene == "explore":
+            explore._starred = [
+                {"node_id": "s1", "owner": "hyprwm", "name": "Hyprland", "full_name": "hyprwm/Hyprland",
+                 "description": "Hyprland is an independent, highly customizable, dynamic tiling Wayland compositor.",
+                 "url": "https://github.com/hyprwm/Hyprland", "clone_https": "https://github.com/hyprwm/Hyprland.git",
+                 "primary_language": "C++", "stargazers": 24800, "forks": 1120, "license_spdx": "BSD-3-Clause", "pushed_at": iso(0.2)},
+                {"node_id": "s2", "owner": "omacom", "name": "omarchy", "full_name": "omacom/omarchy",
+                 "description": "Opinionated Arch + Hyprland desktop for developers.",
+                 "url": "https://github.com/omacom/omarchy", "clone_https": "https://github.com/omacom/omarchy.git",
+                 "primary_language": "Shell", "stargazers": 9400, "forks": 410, "license_spdx": "MIT", "pushed_at": iso(0.5)},
+                {"node_id": "s3", "owner": "ghostty-org", "name": "ghostty", "full_name": "ghostty-org/ghostty",
+                 "description": "Fast, feature-rich, and cross-platform terminal emulator using platform-native UI and GPU acceleration.",
+                 "url": "https://github.com/ghostty-org/ghostty", "clone_https": "https://github.com/ghostty-org/ghostty.git",
+                 "primary_language": "Zig", "stargazers": 31200, "forks": 890, "license_spdx": "MIT", "pushed_at": iso(0.1)},
+            ]
+            explore._starred_set = {"hyprwm/hyprland", "omacom/omarchy", "ghostty-org/ghostty"}
+            explore._starred_loaded = True
+            explore.changed.emit()
+            key(Qt.Key_6, Qt.ControlModifier)
+        elif scene == "issues":
+            issues._node_id = "pixel-forge"
+            issues._items = [
+                {"number": 145, "title": "Export sprite sheet with JSON frame metadata", "state": "open", "author": "soren-dev",
+                 "labels": [{"name": "enhancement", "color": "#58a6ff"}], "comments": 4, "created_at": iso(2), "updated_at": iso(0.1), "body": ""},
+                {"number": 141, "title": "Indexed palette swap resets alpha channel on PNG export", "state": "open", "author": "mira-codes",
+                 "labels": [{"name": "bug", "color": "#f85149"}], "comments": 2, "created_at": iso(4), "updated_at": iso(0.4), "body": ""},
+            ]
+            issues._selected_number = 141
+            issues._current = {
+                "number": 141, "title": "Indexed palette swap resets alpha channel on PNG export", "state": "open", "author": "mira-codes",
+                "labels": [{"name": "bug", "color": "#f85149"}, {"name": "export", "color": "#d29922"}], "comments": 2,
+                "created_at": iso(4), "updated_at": iso(0.4), "html_url": "https://github.com/mira-codes/pixel-forge/issues/141",
+                "body": "When swapping an indexed palette right before **Export → PNG**, transparent pixels at index `0` become opaque black.\n\n### Steps to reproduce\n1. Open a sprite with transparent background\n2. Swap palette from the side rail\n3. Export as PNG",
+            }
+            issues._comments = [
+                {"id": 1, "author": "soren-dev", "created_at": iso(2), "kind": "comment",
+                 "body": "Confirmed on Wayland + Qt 6.12. Looks like `PaletteBuffer::remap()` overwrites the alpha byte when index 0 is re-bound."},
+            ]
+            issues.changed.emit()
+            issues.detailChanged.emit()
+            open_repo_tab("pixel-forge", "issues")
+        elif scene == "pr-diff":
+            from repokase.api.pulls import parse_patch
+            pulls._node_id = "pixel-forge"
+            pulls._selected_number = 142
+            pulls._current = {
+                "number": 142, "title": "Add GPU shader cache for onion-skin layers", "state": "open", "draft": False, "merged": False,
+                "author": "soren-dev", "head_ref": "feat/onion-cache", "base_ref": "main",
+                "commits": 3, "additions": 48, "deletions": 11, "changed_files": 2, "mergeable": True,
+                "created_at": iso(1), "updated_at": iso(0.05), "html_url": "https://github.com/mira-codes/pixel-forge/pull/142",
+                "body": "Caches rendered onion-skin textures per frame hash so scrubbing 60fps animations stays flat at < 1ms.",
+            }
+            pulls._checks = [
+                {"id": 1, "name": "build-linux", "status": "completed", "conclusion": "success"},
+                {"id": 2, "name": "unit-tests", "status": "completed", "conclusion": "success"},
+            ]
+            pulls._files = [
+                {"filename": "src/canvas/onion_skin.cpp", "status": "modified", "additions": 34, "deletions": 8, "changes": 42, "has_patch": True,
+                 "lines": parse_patch(
+                     "@@ -42,10 +42,14 @@ void OnionSkinPass::render(FrameBuffer &fb) {\n"
+                     "   for (int delta = -m_prev; delta <= m_next; ++delta) {\n"
+                     "     if (delta == 0) continue;\n"
+                     "-    auto tex = uploadFrame(m_doc->frameAt(cur + delta));\n"
+                     "-    drawTinted(fb, tex, tintFor(delta));\n"
+                     "+    const auto key = m_doc->frameHash(cur + delta);\n"
+                     "+    auto *tex = m_cache.find(key);\n"
+                     "+    if (!tex) tex = m_cache.insert(key, uploadFrame(m_doc->frameAt(cur + delta)));\n"
+                     "+    drawTinted(fb, *tex, tintFor(delta));\n"
+                     "   }\n"
+                     " }"
+                 )},
+            ]
+            pulls.changed.emit()
+            pulls.detailChanged.emit()
+            open_repo_tab("pixel-forge", "pulls")
+            await asyncio.sleep(0.2)
+            pr_tab = [i for i in walk(win.contentItem()) if i.metaObject().className().startswith("PullsTab")][0]
+            pr_tab.setProperty("subTab", "files")
+        elif scene == "actions-logs":
+            workflows._inspect_node_id = "hyprglow"
+            workflows._inspected_run = {"id": 90002, "name": "CI", "status": "completed", "conclusion": "failure", "event": "pull_request", "head_branch": "fix/border-flicker", "run_number": 311, "created_at": iso(0.4), "html_url": "https://github.com/mira-codes/hyprglow/actions/runs/90002"}
+            workflows._jobs = [
+                {"id": 501, "name": "fmt & clippy", "status": "completed", "conclusion": "success", "steps": [{"number": 1, "name": "Checkout", "conclusion": "success"}, {"number": 2, "name": "cargo clippy", "conclusion": "success"}]},
+                {"id": 502, "name": "cargo test (x86_64-linux)", "status": "completed", "conclusion": "failure", "steps": [
+                    {"number": 1, "name": "Checkout", "conclusion": "success"},
+                    {"number": 2, "name": "Build workspace", "conclusion": "success"},
+                    {"number": 3, "name": "Run unit tests", "conclusion": "failure"},
+                ]},
+            ]
+            workflows._selected_job_id = 502
+            workflows._job_log = (
+                "2026-12-22T14:11:02Z   Compiling hyprglow v0.8.2 (/home/runner/work/hyprglow)\n"
+                "2026-12-22T14:11:08Z    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.14s\n"
+                "2026-12-22T14:11:08Z     Running unittests src/lib.rs\n"
+                "2026-12-22T14:11:08Z test shader::test_corner_radius ... ok\n"
+                "2026-12-22T14:11:08Z test shader::test_fractional_scale_125 ... FAILED\n"
+                "2026-12-22T14:11:08Z\n"
+                "2026-12-22T14:11:08Z failures:\n"
+                "2026-12-22T14:11:08Z ---- shader::test_fractional_scale_125 stdout ----\n"
+                "2026-12-22T14:11:08Z thread 'shader::test_fractional_scale_125' panicked at src/shader.rs:118:9:\n"
+                "2026-12-22T14:11:08Z assertion `left == right` failed: expected physical border width 3, got 2\n"
+                "2026-12-22T14:11:08Z   left: 2\n"
+                "2026-12-22T14:11:08Z  right: 3\n"
+                "2026-12-22T14:11:08Z\n"
+                "2026-12-22T14:11:08Z test result: FAILED. 27 passed; 1 failed; 0 ignored\n"
+            )
+            workflows.inspectorChanged.emit()
+            open_repo_tab("hyprglow", "actions")
         elif scene in ("theme-tokyo-night", "theme-latte"):
+            repos.setProperty("repoViewMode", "split")
+            key(Qt.Key_3, Qt.ControlModifier)
+            await asyncio.sleep(0.2)
             select("hyprglow")
         elif scene == "details-traffic":
-            select("hyprglow")
+            open_repo_tab("hyprglow", "insights")
             await asyncio.sleep(0.3)
-            scroll_detail_to("RkLineChart", 140)
-            await asyncio.sleep(0.2)
             chart = find("RkLineChart")[0]
             chart.setProperty("hover", chart.property("n") - 23)
         elif scene == "run-workflow":
-            select("hyprglow")
+            open_repo_tab("hyprglow", "actions")
             await asyncio.sleep(0.3)
-            scroll_detail_to("RkLineChart", 40)
             workflows._set(dispatchables=DISPATCHABLES, branches=["main", "feat/gradients", "fix/border-flicker"],
                            default_branch="main", loaded_for="hyprglow", loading=False)
             workflows.loadDispatch = lambda node_id: None
@@ -321,14 +580,15 @@ def render(scene: str, db_path: Path, out: Path) -> None:
             await asyncio.sleep(0.3)
             dialog.setProperty("values", {"version": "1.4.0", "channel": "stable", "draft": "true"})
         elif scene == "bulk":
+            key(Qt.Key_3, Qt.ControlModifier)
+            await asyncio.sleep(0.2)
             L.setProperty("sortKey", "name")
             await asyncio.sleep(0.2)
             for name in ("advent-of-code", "hackathon-2024", "kbd-layouts", "rss-digest"):
                 repos.setMarked(name, True)
             select("hackathon-2024")
         elif scene == "narrow":
-            select("pixel-forge")
-            key(Qt.Key_Return)
+            open_repo_tab("pixel-forge", "overview")
         await asyncio.sleep(0.6)
         win.grabWindow().save(str(out))
         if warnings:

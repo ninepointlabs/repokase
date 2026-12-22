@@ -5,7 +5,7 @@ import Repokase
 import "../components"
 
 // Dialogs for repository actions. Entry points take a repo node id:
-//   editDescription(id)  toggleArchive(id)  changeVisibility(id)  transfer(id)  remove(id)
+//   createRepo()  editDescription(id)  toggleArchive(id)  changeVisibility(id)  transfer(id)  remove(id)
 // and allowOrganizations() to grant read:org to sign-ins from before 0.2.1.
 // `flash(text)` is called for "can't do that" messages.
 Item {
@@ -16,6 +16,19 @@ Item {
     function repoOf(id) { return Repos.repo(id) }
     function caps(id) { return Actions.capabilities(id) }
     function focusBack() { if (restoreFocus) restoreFocus() }
+
+    function createRepo() {
+        const owners = Actions.createOwners()
+        newRepoDialog.owners = owners
+        newRepoDialog.owner = owners.length > 0 ? owners[0].login : (Auth.login || "")
+        newRepoDialog.visibility = "private"
+        newRepoDialog.autoInit = true
+        newRepoDialog.license = ""
+        newRepoName.text = ""
+        newRepoDesc.text = ""
+        newRepoDialog.show(focusBack)
+        newRepoName.forceActiveFocus(Qt.TabFocusReason)
+    }
 
     function editDescription(id) {
         const c = caps(id)
@@ -70,6 +83,11 @@ Item {
         reauthDialog.nodeId = ""
         reauthDialog.show(focusBack)
     }
+    function allowNotifications() {
+        reauthDialog.scope = "notifications"
+        reauthDialog.nodeId = ""
+        reauthDialog.show(focusBack)
+    }
     function remove(id) {
         const c = caps(id)
         if (!c.delete) { flash(c.deleteWhy); return }
@@ -85,6 +103,119 @@ Item {
         deleteField.text = ""
         deleteDialog.show(focusBack)
         deleteField.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    // ---------------------------------------------------------- create repo
+    RkDialog {
+        id: newRepoDialog
+        property var owners: []
+        property string owner: ""
+        property string visibility: "private"
+        property bool autoInit: true
+        property string license: ""
+        readonly property bool ready: newRepoName.text.trim().length > 0 && !Actions.busy
+        title: "New repository"
+        message: "Create a new repository on GitHub."
+        width: Math.min(parent ? parent.width - 2 * Theme.spaceHuge : 540, 38 * Theme.fontBody)
+
+        function submit() {
+            if (!ready) return
+            Actions.createRepo(newRepoName.text.trim(), newRepoDesc.text, visibility, owner, autoInit, license)
+            close()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceMd
+            visible: newRepoDialog.owners.length > 1
+            RkText { text: "Owner"; role: "small"; muted: true }
+            RkComboBox {
+                Layout.fillWidth: true
+                accentNonDefault: false
+                model: newRepoDialog.owners.map((o) => ({ text: o.login + (o.isOrg ? " (org)" : ""), value: o.login }))
+                current: newRepoDialog.owner
+                onPicked: (v) => newRepoDialog.owner = v
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceXs
+            RkText { text: "Repository name"; role: "small"; muted: true }
+            RkTextField {
+                id: newRepoName
+                Layout.fillWidth: true
+                placeholderText: "my-project"
+                onAccepted: newRepoDialog.submit()
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceXs
+            RkText { text: "Description (optional)"; role: "small"; muted: true }
+            RkTextField {
+                id: newRepoDesc
+                Layout.fillWidth: true
+                placeholderText: "Short summary of what this repository does"
+                maximumLength: Actions.descriptionMax
+                onAccepted: newRepoDialog.submit()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceMd
+            RkText { text: "Visibility"; role: "small"; muted: true }
+            RkChip {
+                text: "Private"
+                checked: newRepoDialog.visibility === "private"
+                tone: Theme.warning
+                onClicked: newRepoDialog.visibility = "private"
+            }
+            RkChip {
+                text: "Public"
+                checked: newRepoDialog.visibility === "public"
+                tone: Theme.accent
+                onClicked: newRepoDialog.visibility = "public"
+            }
+            Item { Layout.fillWidth: true }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceLg
+            RkChip {
+                text: newRepoDialog.autoInit ? "✓ Add README" : "Add README"
+                checked: newRepoDialog.autoInit
+                tone: Theme.info
+                onClicked: newRepoDialog.autoInit = !newRepoDialog.autoInit
+            }
+            RkComboBox {
+                label: "License"
+                accentNonDefault: false
+                model: [
+                    { text: "None", value: "" },
+                    { text: "MIT", value: "mit" },
+                    { text: "Apache 2.0", value: "apache-2.0" },
+                    { text: "GPLv3", value: "gpl-3.0" },
+                    { text: "BSD 3-Clause", value: "bsd-3-clause" },
+                ]
+                current: newRepoDialog.license
+                onPicked: (v) => newRepoDialog.license = v
+            }
+        }
+
+        buttons: [
+            RkButton { text: "Cancel"; variant: "ghost"; hint: "Esc"; onClicked: newRepoDialog.close() },
+            RkButton {
+                text: "Create repository"
+                variant: "primary"
+                hint: "Enter"
+                enabled: newRepoDialog.ready
+                onClicked: newRepoDialog.submit()
+            }
+        ]
     }
 
     // ---------------------------------------------------------- description
@@ -316,13 +447,19 @@ Item {
         property string nodeId: ""
         property string scope: "delete_repo"
         readonly property bool orgs: scope === "read:org"
+        readonly property bool notifs: scope === "notifications"
         readonly property string st: Auth.reauthState
-        title: orgs ? "Allow Repokase to see your organizations" : "Allow Repokase to delete repositories"
+        title: orgs ? "Allow Repokase to see your organizations"
+            : notifs ? "Allow Repokase to read your notifications"
+            : "Allow Repokase to delete repositories"
         message: orgs
             ? "You signed in before Repokase asked for the read:org permission, so GitHub hides the "
               + "repositories you reach through organizations. GitHub will ask you to approve this one "
               + "read-only permission. It lets Repokase see which organizations you belong to; it can't "
               + "change anything in them."
+            : notifs
+            ? "You signed in before Repokase asked for the notifications permission. Approve this permission "
+              + "on GitHub so Repokase can show your Inbox and let you mark notifications read."
             : "You signed in without the delete_repo permission, so Repokase can't delete anything yet. "
               + "GitHub will ask you to approve this one extra permission. Repokase only uses it when you "
               + "confirm a delete by typing the repository's name."
@@ -336,9 +473,11 @@ Item {
                 if (!reauthDialog.opened) return
                 const id = reauthDialog.nodeId
                 const orgs = reauthDialog.orgs
+                const notifs = reauthDialog.notifs
                 reauthDialog.close()
                 root.flash(reauthDialog.scope + " granted")
                 if (orgs) Repos.refresh()
+                else if (notifs) Inbox.refresh()
                 else Qt.callLater(() => root.remove(id))
             }
         }

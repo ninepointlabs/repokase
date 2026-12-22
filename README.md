@@ -30,7 +30,7 @@ Each [GitHub release](https://github.com/ninepointlabs/repokase/releases) includ
 ready-built Arch package:
 
 ```sh
-sudo pacman -U https://github.com/ninepointlabs/repokase/releases/download/v0.2.6/repokase-0.2.6-1-any.pkg.tar.zst
+sudo pacman -U https://github.com/ninepointlabs/repokase/releases/download/v0.3.0/repokase-0.3.0-1-any.pkg.tar.zst
 ```
 
 pacman installs the dependencies from the official repos. To update, install the next
@@ -114,6 +114,7 @@ It never sees your password and doesn't use a client secret. To sign out, click
 
 | Scope | Requested | Used for |
 |---|---|---|
+| `notifications` | at sign-in | Reading your GitHub notifications inbox and marking threads as read. |
 | `read:org` | at sign-in | Seeing which organizations you belong to, so their repositories appear in the list. Read-only: Repokase can't change anything in your organizations. Without it GitHub returns no organization repositories at all. |
 | `read:user` | at sign-in | Showing your account name and avatar. |
 | `repo` | at sign-in | Listing public **and private** repositories and their issue/PR counts; editing descriptions and topics; changing visibility; archiving. GitHub has no narrower scope that covers private repositories. |
@@ -236,19 +237,23 @@ license, Nine Point Labs, the support address
 
 | Keys | Action |
 |---|---|
+| `Ctrl+K` | Command palette (jump to any repository or action) |
+| `Ctrl+N` | Create a new repository on GitHub |
+| `Ctrl+,` | Preferences (startup view, Full vs Split repository layout) |
 | `/` `Ctrl+F` | Search (name, description, topics, language; every word must match) |
 | `j` `k` / arrows | Move through the list |
 | `g` `G` / `Home` `End` | First / last repository |
-| `Enter` `l` `→` / double-click | Details (full-width in narrow windows; `Esc` goes back) |
+| `Enter` `l` `→` / click | Open repository workspace (`Esc` goes back) |
+| `1`–`8` in workspace | Switch tabs (Overview, Code, Issues, Pull requests, Actions, Releases, Insights, Settings) |
 | `o` | Open on GitHub |
 | `c` | Copy URL |
 | `1`–`9` | Toggle the selected repo's category |
 | `e`, `Shift+A`, `Shift+V`, `Shift+T`, `Delete` | Edit description, archive, visibility, transfer, delete |
 | `x` / `Space`, `Shift+↓↑`, `Ctrl+A` | Mark for bulk actions |
-| `Esc` | Clear marks or search, or go back from details |
+| `Esc` | Clear marks or search, or go back from workspace |
 | `Ctrl+R` `F5` | Refresh from GitHub |
-| `Ctrl+1` / `Ctrl+2` | Focus categories / list |
-| `Ctrl+B` / `Ctrl+I` | Toggle the categories and details panes |
+| `Ctrl+1`–`Ctrl+6` | Switch to Attention, Inbox, Repositories, Pull requests, Issues, Explore |
+| `Ctrl+B` / `Ctrl+I` | Toggle sidebar / switch between Full workspace and Split preview |
 | `n`, `F2`, `Delete` in categories | New, rename, remove a category |
 | `Alt+↑↓` in categories | Reorder categories |
 | `F1` / `?` | About Repokase and all shortcuts |

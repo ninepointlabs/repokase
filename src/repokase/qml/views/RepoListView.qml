@@ -5,25 +5,22 @@ import Repokase
 import "../components"
 import "fmt.js" as Fmt
 
-// Toolbar (search, filters, sort) + sortable header + repo list.
-// Keys: / or Ctrl+F search, j/k or arrows move, g/G first/last,
-// Enter or double-click details, o open on GitHub, c copy URL,
-// Ctrl+R refresh, Esc clear search.
+// Clean 1-row toolbar (search, Filters popover, Sort, layout toggle, + New)
+// + removable active filter chips + sortable repository table.
 FocusScope {
     id: root
 
     readonly property var list: Repos.list
     property string selectedId: ""
-    // Row where a Shift range starts (last plain selection or toggle).
     property int anchorRow: 0
     property string flash: ""
     property var actions
-    // Enter / double-click: show the selected repo's details.
-    signal openDetail()
+    // Request opening the full tabbed workspace for the selected repo.
+    signal openWorkspace(string nodeId, string tab)
+    signal newRepoRequested()
     onSelectedIdChanged: Detail.select(selectedId)
 
     function showFlash(text) { flash = text; copiedTimer.restart() }
-
     function focusList() { listView.forceActiveFocus(Qt.TabFocusReason) }
     function focusSearch() { search.forceActiveFocus(Qt.ShortcutFocusReason); search.selectAll() }
     function currentRepo() { return listView.currentIndex >= 0 ? list.get(listView.currentIndex) : null }
@@ -33,6 +30,11 @@ FocusScope {
         const r = currentRepo()
         root.selectedId = r ? r.node_id : ""
     }
+    function selectById(nodeId) {
+        const i = nodeId ? list.rowOf(nodeId) : -1
+        if (i >= 0) select(i)
+        else root.selectedId = nodeId
+    }
     function reselect() {
         const i = root.selectedId ? list.rowOf(root.selectedId) : -1
         listView.currentIndex = i >= 0 ? i : (listView.count > 0 ? 0 : -1)
@@ -40,16 +42,28 @@ FocusScope {
         root.selectedId = r ? r.node_id : ""
     }
 
+    readonly property int activeFilterCount:
+        (Repos.list.visibility !== "all" ? 1 : 0)
+        + (Repos.list.archived !== "hide" ? 1 : 0)
+        + (Repos.list.forks !== "include" ? 1 : 0)
+        + (Repos.list.health !== "any" ? 1 : 0)
+        + (Repos.list.language.length > 0 ? 1 : 0)
+
+    readonly property bool hasChips: activeFilterCount > 0 || Repos.list.owner.length > 0 || Repos.list.category !== -1
+
+    function categoryName(cid) {
+        if (cid === 0) return "Uncategorized"
+        const found = Repos.categories.find((c) => c.id === cid)
+        return found ? found.name : "Category"
+    }
+
     Connections {
         target: Repos.list
         function onChanged() { Qt.callLater(root.reselect) }
     }
 
-    Shortcut { sequences: ["Ctrl+F", "/"]; enabled: !search.activeFocus; onActivated: root.focusSearch() }
-    Shortcut { sequences: ["Ctrl+R", "F5"]; onActivated: Repos.refresh() }
+    Shortcut { sequences: ["Ctrl+F", "/"]; enabled: root.visible && !search.activeFocus; onActivated: root.focusSearch() }
 
-    // Column geometry shared by the header and every row. Monospace font, so
-    // widths are in character cells.
     QtObject {
         id: geom
         readonly property real cell: Theme.fontSmall * 0.62
@@ -59,15 +73,15 @@ FocusScope {
         readonly property int numWidth: Math.ceil(cell * 8)
         readonly property int dateWidth: Math.ceil(cell * 10)
         readonly property int langWidth: Math.ceil(cell * 14)
-        readonly property bool showLang: root.width > 820
+        readonly property bool showLang: root.width > 760
         readonly property int scrollInset: vbar.visible ? vbar.width : 0
         readonly property bool marking: Repos.markedCount > 0
         readonly property var numeric: [
             { key: "stars", role: "stars", title: "Stars", visible: true },
-            { key: "forks", role: "forks", title: "Forks", visible: root.width > 1000 },
+            { key: "forks", role: "forks", title: "Forks", visible: root.width > 980 },
             { key: "watchers", role: "watchers", title: "Watch", visible: root.width > 1120 },
-            { key: "issues", role: "issues", title: "Issues", visible: root.width > 720 },
-            { key: "prs", role: "prs", title: "PRs", visible: root.width > 720 },
+            { key: "issues", role: "issues", title: "Issues", visible: root.width > 680 },
+            { key: "prs", role: "prs", title: "PRs", visible: root.width > 680 },
         ]
         function showOwner(owner) { return owner !== Auth.login }
     }
@@ -76,24 +90,26 @@ FocusScope {
         anchors.fill: parent
         spacing: 0
 
-        // ------------------------------------------------------ toolbar
+        // -------------------------------------------- single-row toolbar
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: toolbar.implicitHeight + 2 * Theme.spaceLg
+            implicitHeight: toolbarRow.implicitHeight + 2 * Theme.spaceLg
             color: Theme.bg
 
-            Flow {
-                id: toolbar
+            RowLayout {
+                id: toolbarRow
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: geom.padX
                 anchors.rightMargin: geom.padX
-                spacing: Theme.spaceLg
+                spacing: Theme.spaceMd
 
                 RkTextField {
                     id: search
-                    width: Math.min(26 * Theme.fontBody, Math.max(14 * Theme.fontBody, root.width * 0.22))
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 32 * Theme.fontBody
+                    Layout.minimumWidth: 12 * Theme.fontBody
                     placeholderText: "Search repos, topics, languages"
                     hint: "/"
                     text: Repos.list.search
@@ -104,61 +120,16 @@ FocusScope {
                     }
                     Keys.onDownPressed: root.focusList()
                     Keys.onReturnPressed: root.focusList()
-                    KeyNavigation.tab: visibilityBox
+                    KeyNavigation.tab: filtersBtn
                 }
 
-                RkComboBox {
-                    id: visibilityBox
-                    model: [
-                        { text: "All visibility", value: "all" },
-                        { text: "Public", value: "public" },
-                        { text: "Private", value: "private" },
-                        { text: "Internal", value: "internal" },
-                    ]
-                    current: Repos.list.visibility
-                    onPicked: (v) => Repos.list.visibility = v
+                RkButton {
+                    id: filtersBtn
+                    text: root.activeFilterCount > 0 ? "Filters (" + root.activeFilterCount + ")" : "Filters ▾"
+                    variant: root.activeFilterCount > 0 ? "primary" : "secondary"
+                    onClicked: filtersPopup.visible ? filtersPopup.close() : filtersPopup.open()
                 }
-                RkComboBox {
-                    model: [
-                        { text: "Hide archived", value: "hide" },
-                        { text: "Include archived", value: "include" },
-                        { text: "Only archived", value: "only" },
-                    ]
-                    current: Repos.list.archived
-                    onPicked: (v) => Repos.list.archived = v
-                }
-                RkComboBox {
-                    model: [
-                        { text: "Include forks", value: "include" },
-                        { text: "Hide forks", value: "hide" },
-                        { text: "Only forks", value: "only" },
-                    ]
-                    current: Repos.list.forks
-                    onPicked: (v) => Repos.list.forks = v
-                }
-                RkComboBox {
-                    model: [
-                        { text: "Any health", value: "any" },
-                        { text: "Needs attention", value: "attention" },
-                        { text: "Healthy", value: "healthy" },
-                    ]
-                    current: Repos.list.health
-                    onPicked: (v) => Repos.list.health = v
-                }
-                RkComboBox {
-                    visible: Repos.languages.length > 1
-                    model: [{ text: "Any language", value: "" }].concat(
-                        Repos.languages.map((l) => ({ text: l, value: l })))
-                    current: Repos.list.language
-                    onPicked: (v) => Repos.list.language = v
-                }
-                RkComboBox {
-                    visible: Repos.owners.length > 1
-                    model: [{ text: "Any owner", value: "" }].concat(
-                        Repos.owners.map((o) => ({ text: o, value: o })))
-                    current: Repos.list.owner
-                    onPicked: (v) => Repos.list.owner = v
-                }
+
                 RkComboBox {
                     label: "Sort"
                     model: [
@@ -167,13 +138,9 @@ FocusScope {
                         { text: "Name", value: "name" },
                         { text: "Stars", value: "stars" },
                         { text: "Forks", value: "forks" },
-                        { text: "Watchers", value: "watchers" },
                         { text: "Open issues", value: "issues" },
                         { text: "Open PRs", value: "prs" },
                         { text: "Language", value: "language" },
-                        { text: "Visibility", value: "visibility" },
-                        { text: "Archived", value: "archived" },
-                        { text: "Description", value: "description" },
                         { text: "Updated", value: "updated" },
                         { text: "Created", value: "created" },
                     ]
@@ -181,16 +148,113 @@ FocusScope {
                     accentNonDefault: false
                     onPicked: (v) => Repos.list.sortKey = v
                 }
+
                 RkButton {
                     text: Repos.list.descending ? "↓" : "↑"
                     implicitWidth: Theme.controlHeight
                     onClicked: Repos.list.descending = !Repos.list.descending
                     Accessible.name: Repos.list.descending ? "Sort descending" : "Sort ascending"
                 }
+
+                Item { Layout.fillWidth: true }
+
                 RkButton {
-                    visible: Repos.list.filtered
+                    visible: root.width >= 760
                     variant: "ghost"
-                    text: "Clear"
+                    text: Repos.repoViewMode === "split" ? "Split view" : "Full view"
+                    onClicked: Repos.repoViewMode = Repos.repoViewMode === "split" ? "workspace" : "split"
+                    Accessible.name: "Switch between full workspace and split preview"
+                }
+
+                RkButton {
+                    text: "+ New"
+                    variant: "primary"
+                    onClicked: root.newRepoRequested()
+                }
+            }
+        }
+
+        // ---------------------------------------- active filter chips
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.hasChips
+            implicitHeight: chipFlow.implicitHeight + Theme.spaceMd
+            color: Theme.bg
+
+            Flow {
+                id: chipFlow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: geom.padX
+                anchors.rightMargin: geom.padX
+                spacing: Theme.spaceSm
+
+                RkChip {
+                    visible: Repos.list.category !== -1
+                    text: "category: " + root.categoryName(Repos.list.category)
+                    tone: Theme.accent
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.category = -1
+                    onClicked: Repos.list.category = -1
+                }
+                RkChip {
+                    visible: Repos.list.owner.length > 0
+                    text: "owner: " + Repos.list.owner
+                    tone: Theme.accent
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.owner = ""
+                    onClicked: Repos.list.owner = ""
+                }
+                RkChip {
+                    visible: Repos.list.visibility !== "all"
+                    text: "visibility: " + Repos.list.visibility
+                    tone: Theme.info
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.visibility = "all"
+                    onClicked: Repos.list.visibility = "all"
+                }
+                RkChip {
+                    visible: Repos.list.archived !== "hide"
+                    text: "archived: " + Repos.list.archived
+                    tone: Theme.info
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.archived = "hide"
+                    onClicked: Repos.list.archived = "hide"
+                }
+                RkChip {
+                    visible: Repos.list.forks !== "include"
+                    text: "forks: " + Repos.list.forks
+                    tone: Theme.info
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.forks = "include"
+                    onClicked: Repos.list.forks = "include"
+                }
+                RkChip {
+                    visible: Repos.list.health !== "any"
+                    text: "health: " + (Repos.list.health === "attention" ? "needs attention" : Repos.list.health)
+                    tone: Repos.list.health === "attention" ? Theme.warning : Theme.success
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.health = "any"
+                    onClicked: Repos.list.health = "any"
+                }
+                RkChip {
+                    visible: Repos.list.language.length > 0
+                    text: "lang: " + Repos.list.language
+                    tone: Theme.info
+                    checked: true
+                    removable: true
+                    onRemoved: Repos.list.language = ""
+                    onClicked: Repos.list.language = ""
+                }
+                RkButton {
+                    variant: "ghost"
+                    text: "Clear all"
                     onClicked: { Repos.list.resetFilters(); search.clear() }
                 }
             }
@@ -218,7 +282,7 @@ FocusScope {
                 RkText {
                     height: Theme.controlHeight
                     verticalAlignment: Text.AlignVCenter
-                    text: Repos.markedCount + " marked" + (Repos.hiddenMarked > 0 ? " (" + Repos.hiddenMarked + " hidden by filters)" : "")
+                    text: Repos.markedCount + " marked" + (Repos.hiddenMarked > 0 ? " (" + Repos.hiddenMarked + " hidden)" : "")
                     font.weight: Font.DemiBold
                 }
                 RkButton { text: "Archive"; enabled: !Actions.busy; onClicked: root.actions.bulkArchive(true) }
@@ -250,7 +314,6 @@ FocusScope {
             kind: "danger"
             text: Repos.error
         }
-        // Action failures, with a one-click SSO authorization when GitHub offers it.
         RowLayout {
             Layout.fillWidth: true
             Layout.margins: Theme.spaceLg
@@ -260,7 +323,6 @@ FocusScope {
             RkButton { visible: Actions.errorUrl.length > 0; text: "Fix on GitHub…"; variant: "primary"; onClicked: Repos.openUrl(Actions.errorUrl) }
             RkButton { text: "Dismiss"; variant: "ghost"; onClicked: Actions.clearError() }
         }
-        // Sign-ins from before 0.2.1 lack read:org, so organization repos are missing.
         RowLayout {
             property bool dismissed: false
             Layout.fillWidth: true
@@ -277,7 +339,6 @@ FocusScope {
             RkButton { text: "Allow…"; variant: "primary"; onClicked: root.actions.allowOrganizations() }
             RkButton { text: "Not now"; variant: "ghost"; onClicked: parent.dismissed = true }
         }
-        // Organizations with OAuth app access restrictions hide their repos silently.
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.spaceLg
@@ -390,16 +451,27 @@ FocusScope {
                 onPicked: (mods) => {
                     if (mods & Qt.ShiftModifier) {
                         Repos.markRange(root.anchorRow, index)
+                        root.select(index)
+                        listView.forceActiveFocus(Qt.MouseFocusReason)
                     } else if (mods & Qt.ControlModifier) {
                         Repos.toggleMark(nodeId)
                         root.anchorRow = index
+                        root.select(index)
+                        listView.forceActiveFocus(Qt.MouseFocusReason)
                     } else {
                         root.anchorRow = index
+                        root.select(index)
+                        if (Repos.repoViewMode === "workspace" && Repos.markedCount === 0) {
+                            root.openWorkspace(nodeId, "overview")
+                        } else {
+                            listView.forceActiveFocus(Qt.MouseFocusReason)
+                        }
                     }
-                    root.select(index)
-                    listView.forceActiveFocus(Qt.MouseFocusReason)
                 }
-                onActivated: { root.select(index); root.openDetail() }
+                onActivated: {
+                    root.select(index)
+                    root.openWorkspace(nodeId, "overview")
+                }
             }
 
             onCurrentIndexChanged: {
@@ -409,7 +481,6 @@ FocusScope {
 
             Keys.onPressed: (event) => {
                 const r = root.currentRepo()
-                // Bulk marking.
                 if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_A) {
                     Repos.markAllVisible(); event.accepted = true; return
                 }
@@ -440,7 +511,7 @@ FocusScope {
                 case Qt.Key_Enter:
                 case Qt.Key_L:
                 case Qt.Key_Right:
-                    if (r) root.openDetail(); break
+                    if (r) root.openWorkspace(r.node_id, "overview"); break
                 case Qt.Key_O:
                     if (r) Repos.openUrl(r.url); break
                 case Qt.Key_E:
@@ -477,7 +548,6 @@ FocusScope {
                 event.accepted = true
             }
 
-            // ---------------------------------------------- empty states
             ColumnLayout {
                 anchors.centerIn: parent
                 visible: listView.count === 0
@@ -522,7 +592,7 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.leftMargin: geom.padX
                 anchors.rightMargin: geom.padX
-                spacing: Theme.spaceXxl
+                spacing: Theme.spaceXl
 
                 RkText {
                     role: "caption"
@@ -543,27 +613,113 @@ FocusScope {
                 Item { Layout.fillWidth: true }
                 RkText {
                     role: "caption"
-                    muted: true
-                    text: "Enter details · o GitHub · c copy · 1–9 category · / search"
-                    visible: root.width > 900
-                }
-                RkText {
-                    role: "caption"
                     visible: Auth.rateRemaining >= 0
                     color: Auth.rateRemaining < Auth.rateLimit * 0.1 ? Theme.warning : Theme.fgMuted
                     text: "API " + Auth.rateRemaining + "/" + Auth.rateLimit
-                        + (Auth.rateResetAt > 0 ? " · resets " + Fmt.clock(Auth.rateResetAt) : "")
                 }
-                RkText {
-                    role: "caption"
-                    muted: true
-                    text: Theme.name + (Theme.source === "fallback" ? " (fallback)" : "")
+            }
+        }
+    }
+
+    // ------------------------------------------------- Filters popover
+    T.Popup {
+        id: filtersPopup
+        parent: filtersBtn
+        y: filtersBtn.height + Theme.spaceXs
+        width: 24 * Theme.fontBody
+        padding: Theme.panelPadding
+        focus: true
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+
+        background: Rectangle {
+            color: Theme.bgRaised
+            radius: Theme.radius
+            border.width: Theme.borderWidth
+            border.color: Theme.focusRing
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Theme.spaceMd
+
+            RowLayout {
+                Layout.fillWidth: true
+                RkText { text: "FILTERS"; role: "caption"; muted: true; font.letterSpacing: 1 }
+                Item { Layout.fillWidth: true }
+                RkButton {
+                    visible: Repos.list.filtered
+                    variant: "ghost"
+                    text: "Reset"
+                    onClicked: { Repos.list.resetFilters(); search.clear() }
                 }
+            }
+
+            RkComboBox {
+                Layout.fillWidth: true
+                label: "Visibility"
+                model: [
+                    { text: "All", value: "all" },
+                    { text: "Public", value: "public" },
+                    { text: "Private", value: "private" },
+                    { text: "Internal", value: "internal" },
+                ]
+                current: Repos.list.visibility
+                onPicked: (v) => Repos.list.visibility = v
+            }
+            RkComboBox {
+                Layout.fillWidth: true
+                label: "Archived"
+                model: [
+                    { text: "Hide", value: "hide" },
+                    { text: "Include", value: "include" },
+                    { text: "Only", value: "only" },
+                ]
+                current: Repos.list.archived
+                onPicked: (v) => Repos.list.archived = v
+            }
+            RkComboBox {
+                Layout.fillWidth: true
+                label: "Forks"
+                model: [
+                    { text: "Include", value: "include" },
+                    { text: "Hide", value: "hide" },
+                    { text: "Only", value: "only" },
+                ]
+                current: Repos.list.forks
+                onPicked: (v) => Repos.list.forks = v
+            }
+            RkComboBox {
+                Layout.fillWidth: true
+                label: "Health"
+                model: [
+                    { text: "Any", value: "any" },
+                    { text: "Needs attention", value: "attention" },
+                    { text: "Healthy", value: "healthy" },
+                ]
+                current: Repos.list.health
+                onPicked: (v) => Repos.list.health = v
+            }
+            RkComboBox {
+                Layout.fillWidth: true
+                visible: Repos.languages.length > 1
+                label: "Language"
+                model: [{ text: "Any", value: "" }].concat(
+                    Repos.languages.map((l) => ({ text: l, value: l })))
+                current: Repos.list.language
+                onPicked: (v) => Repos.list.language = v
+            }
+            RkComboBox {
+                Layout.fillWidth: true
+                visible: Repos.owners.length > 1
+                label: "Owner"
+                model: [{ text: "Any", value: "" }].concat(
+                    Repos.owners.map((o) => ({ text: o, value: o })))
+                current: Repos.list.owner
+                onPicked: (v) => Repos.list.owner = v
             }
         }
     }
 
     Timer { id: copiedTimer; interval: 1800 }
 
-    Component.onCompleted: { root.reselect(); root.focusList() }
+    Component.onCompleted: { root.reselect() }
 }
