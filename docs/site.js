@@ -38,6 +38,33 @@ for (const b of document.querySelectorAll("[data-set-theme]")) {
 }
 setTheme(document.documentElement.dataset.theme, false)
 
+// ── interactive screenshot decks ───────────────────────────────────
+for (const deck of document.querySelectorAll("[data-shot-group]")) {
+  const img = deck.querySelector("figure img")
+  const tabs = [...deck.querySelectorAll("[data-shot]")]
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const nextSrc = tab.dataset.shot
+      const nextAlt = tab.dataset.alt || ""
+      for (const t of tabs) t.setAttribute("aria-selected", String(t === tab))
+      if (!img || img.getAttribute("src") === nextSrc) return
+      if (reducedMotion) {
+        img.src = nextSrc
+        img.alt = nextAlt
+      } else {
+        img.classList.add("swapping")
+        const loader = new Image()
+        loader.onload = () => {
+          img.src = nextSrc
+          img.alt = nextAlt
+          img.classList.remove("swapping")
+        }
+        loader.src = nextSrc
+      }
+    })
+  }
+}
+
 // ── copy buttons ───────────────────────────────────────────────────
 for (const b of document.querySelectorAll("[data-copy]")) {
   b.addEventListener("click", async () => {

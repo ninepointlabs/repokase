@@ -39,8 +39,8 @@ SCENES = {
     "releases": ("ristretto", 1600, 900),
     "inbox": ("ristretto", 1600, 900),
     "explore": ("ristretto", 1600, 900),
-    "theme-tokyo-night": ("tokyo-night", 1200, 740),
-    "theme-latte": ("catppuccin-latte", 1200, 740),
+    "theme-tokyo-night": ("tokyo-night", 1600, 900),
+    "theme-latte": ("catppuccin-latte", 1600, 900),
     "details-traffic": ("ristretto", 1600, 900),
     "run-workflow": ("ristretto", 1600, 900),
     "bulk": ("ristretto", 1600, 900),
@@ -399,11 +399,12 @@ def render(scene: str, db_path: Path, out: Path) -> None:
             await asyncio.sleep(0.2)
             select("pixel-forge")
         elif scene == "workspace":
+            open_repo_tab("pixel-forge", "overview")
+            await asyncio.sleep(0.2)
             lg._status = {"exists": True, "path": "/home/mira/Projects/pixel-forge", "branch": "main", "dirty": True, "ahead": 0, "behind": 0}
             lg.statusChanged.emit()
             explore._current_starred = True
             explore.starChanged.emit()
-            open_repo_tab("pixel-forge", "overview")
         elif scene == "code":
             code._node_id = "pixel-forge"
             code._ref = "main"
@@ -559,10 +560,9 @@ def render(scene: str, db_path: Path, out: Path) -> None:
             workflows.inspectorChanged.emit()
             open_repo_tab("hyprglow", "actions")
         elif scene in ("theme-tokyo-night", "theme-latte"):
-            repos.setProperty("repoViewMode", "split")
-            key(Qt.Key_3, Qt.ControlModifier)
-            await asyncio.sleep(0.2)
-            select("hyprglow")
+            # Same Needs Attention view as hero.png so the site's live theme switcher
+            # repaints in place without changing layout or aspect ratio.
+            pass
         elif scene == "details-traffic":
             open_repo_tab("hyprglow", "insights")
             await asyncio.sleep(0.3)

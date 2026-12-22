@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repokase · Your repos, chef's choice</title>
-  <meta name="description" content="Repokase is a native Omarchy desktop app for managing every GitHub repository you own, collaborate on, or reach through an organization. Fast, keyboard-driven, and it wears your theme.">
+  <meta name="description" content="Repokase is a native Omarchy desktop GitHub client: Needs Attention dashboard, Notifications Inbox, tabbed Repo Workspace with Code, Issues, Pull Requests, Actions job logs, Releases, Traffic and Local Git.">
   <meta name="theme-color" content="#2c2525">
   <link rel="canonical" href="https://repokase.ninepointlabs.com/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://repokase.ninepointlabs.com/">
   <meta property="og:title" content="Repokase · Your repos, chef's choice">
-  <meta property="og:description" content="A native Omarchy app for managing your GitHub repositories. Every repo on one counter.">
+  <meta property="og:description" content="A native Omarchy desktop GitHub client. Code, Issues, PRs, Actions logs, Releases, Inbox and Traffic — no browser tabs.">
   <meta property="og:image" content="https://repokase.ninepointlabs.com/screenshots/hero.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="site.css">
@@ -64,10 +64,10 @@
         <p class="kicker"><span lang="ja">お任せ</span> omakase · for your GitHub</p>
         <h1>Your repos,<br><em>chef's choice.</em></h1>
         <p class="lede">
-          Repokase is a native <a href="https://omarchy.org">Omarchy</a> app that sets every
-          GitHub repository you own, collaborate on, or reach through an organization out on
-          one counter: stats, CI, health and traffic, with actions a keystroke away and
-          no browser tabs.
+          Repokase is a native <a href="https://omarchy.org">Omarchy</a> GitHub client that
+          replaces the browser tab habit: start on what needs attention, triage your inbox,
+          browse code and diffs, review and merge PRs, read Actions logs, publish releases,
+          and jump straight into your local terminal.
         </p>
         <div class="order">
           <code id="install-cmd">sudo pacman -U https://github.com/ninepointlabs/repokase/releases/download/v0.3.0/repokase-0.3.0-1-any.pkg.tar.zst</code>
@@ -78,7 +78,7 @@
       <figure class="window hero-shot">
         <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>repokase</span></div>
         <img id="hero-img" src="screenshots/hero.png" width="1600" height="900"
-             alt="Repokase: categories and organizations in the sidebar, the repository list with health badges, and the details pane">
+             alt="Repokase Needs Attention dashboard with unread notifications, priority health queue, and recently active repositories">
       </figure>
     </section>
 
@@ -112,47 +112,84 @@
     <section class="menu" id="menu" aria-labelledby="menu-title">
       <header class="menu-head">
         <p class="kicker">tonight's menu · eight courses</p>
-        <h2 id="menu-title">Kaiseki for repositories</h2>
-        <p>No ordering, no tabs, no waiting on a browser. The chef brings it out in order.</p>
+        <h2 id="menu-title">Kaiseki for GitHub</h2>
+        <p>Start with what needs you, then stay in one fast native window for the whole workflow.</p>
       </header>
 
       <ol class="courses">
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">先付</span><span class="num">01</span></div>
           <div class="course-body">
-            <h3><span class="romaji">sakizuke</span> Every repo on one counter</h3>
-            <p>Owned, collaborator and organization repositories in a single list. It opens
-              instantly from a local cache and refreshes in the background. Sort by anything,
-              filter by visibility, language, owner or health, and search across names,
-              descriptions and topics.</p>
-            <ul class="garnish"><li>instant from cache</li><li>every word must match</li><li>local categories</li></ul>
+            <h3><span class="romaji">sakizuke</span> Start calm: Attention, Inbox &amp; Repos</h3>
+            <p>Open to <strong>Needs attention</strong> (security alerts, failing CI, stale PRs,
+              unread notifications and recent repos) or pick <strong>Repositories</strong> in
+              Preferences. Browse full-width or toggle a clean <strong>Split preview</strong>
+              beside the list, with a single-row Filters popover and <code>Ctrl+K</code> command
+              palette.</p>
+            <ul class="garnish"><li>Needs attention</li><li>Inbox</li><li>Full or Split view</li><li>Ctrl+K palette</li></ul>
           </div>
-          <figure class="window"><img src="screenshots/bulk.png" width="1600" height="900" loading="lazy"
-            alt="The repository list with several repos marked for bulk actions"></figure>
+          <div class="shot-deck" data-shot-group>
+            <div class="shot-tabs" role="tablist" aria-label="Start views">
+              <button type="button" role="tab" aria-selected="true"
+                data-shot="screenshots/repos.png"
+                data-alt="Repository list with single-row Filters popover and Split preview pane">Repositories</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/inbox.png"
+                data-alt="GitHub Notifications Inbox with unread and participating filters">Inbox</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/bulk.png"
+                data-alt="Full-width repository list with several repos marked for bulk actions">Bulk actions</button>
+            </div>
+            <figure class="window"><img src="screenshots/repos.png" width="1600" height="900" loading="lazy"
+              alt="Repository list with single-row Filters popover and Split preview pane"></figure>
+          </div>
         </li>
 
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">八寸</span><span class="num">02</span></div>
           <div class="course-body">
-            <h3><span class="romaji">hassun</span> Native to Omarchy</h3>
-            <p>A real desktop app, not a web view. It uses Wayland app ID <code>repokase</code>
-              for your window rules, follows your system font, and adapts to Omarchy's
-              half-screen tiles: list and details side by side when there's room, one at a
-              time when there isn't.</p>
-            <ul class="garnish"><li>class:repokase</li><li>keyboard first</li><li>F1 lists every shortcut</li></ul>
+            <h3><span class="romaji">hassun</span> One workspace, eight tabs</h3>
+            <p>Pick any repository to open its full GitHub workspace: rendered
+              <strong>README</strong> and metadata, <strong>Code &amp; Commits</strong> browser
+              with branch switcher and diffs, <strong>Issues</strong> threads,
+              <strong>Pull requests</strong> with checks, unified diffs, approvals and merge,
+              <strong>Actions</strong>, <strong>Releases</strong>, <strong>Insights</strong> and
+              <strong>Settings</strong>.</p>
+            <ul class="garnish"><li>1–8 · switch tabs</li><li>Markdown README</li><li>unified diffs</li><li>squash / merge / rebase</li></ul>
           </div>
-          <figure class="window narrow"><img src="screenshots/narrow.png" width="760" height="900" loading="lazy"
-            alt="Repokase in a narrow half-screen tile showing the details pane full width"></figure>
+          <div class="shot-deck" data-shot-group>
+            <div class="shot-tabs" role="tablist" aria-label="Repository workspace tabs">
+              <button type="button" role="tab" aria-selected="true"
+                data-shot="screenshots/workspace.png"
+                data-alt="Repo Workspace Overview with rendered README, local git badge, Star and Terminal buttons">Overview</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/code.png"
+                data-alt="Code tab showing branch switcher, breadcrumbs and line-numbered source file viewer">Code</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/issues.png"
+                data-alt="Issues tab with Markdown thread, labels and inline comment composer">Issues</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/pr-diff.png"
+                data-alt="Pull requests tab showing CI checks and color-coded unified file diff">Pull requests</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/releases.png"
+                data-alt="Releases tab with release notes, assets and New release button">Releases</button>
+            </div>
+            <figure class="window"><img src="screenshots/workspace.png" width="1600" height="900" loading="lazy"
+              alt="Repo Workspace Overview with rendered README, local git badge, Star and Terminal buttons"></figure>
+          </div>
         </li>
 
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">向付</span><span class="num">03</span></div>
           <div class="course-body">
-            <h3><span class="romaji">mukozuke</span> Clean cuts</h3>
-            <p>Edit descriptions and topics, archive and unarchive, flip visibility, transfer
-              a repository to an organization or another account, or delete it. The
-              irreversible ones open on <em>Cancel</em> and make you type the full name.</p>
-            <ul class="garnish"><li>e · edit</li><li>Shift+A · archive</li><li>Shift+V · visibility</li><li>Shift+T · transfer</li></ul>
+            <h3><span class="romaji">mukozuke</span> Clean cuts, safe hands</h3>
+            <p>Create new repositories (<code>Ctrl+N</code>), edit descriptions and topics,
+              archive or unarchive, flip visibility, transfer to an organization or another
+              account, or delete. Destructive actions live safely in the repo's
+              <strong>Settings</strong> tab, open on <em>Cancel</em>, and make you type the full
+              name.</p>
+            <ul class="garnish"><li>Ctrl+N · new repo</li><li>Shift+A · archive</li><li>Shift+V · visibility</li><li>Shift+T · transfer</li></ul>
           </div>
           <div class="cut" aria-label="Example of the transfer confirmation">
             <p class="cut-title">Transfer mira-codes/pixel-forge</p>
@@ -166,57 +203,76 @@
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">焼物</span><span class="num">04</span></div>
           <div class="course-body">
-            <h3><span class="romaji">yakimono</span> Straight off the grill: Actions</h3>
-            <p>Recent workflow runs for every repo. Re-run only the failed jobs, re-run or
-              cancel a run, and start <code>workflow_dispatch</code> workflows from a form
-              built from their inputs. Required inputs are checked before anything is sent.</p>
-            <ul class="garnish"><li>re-run failed</li><li>cancel</li><li>run workflow…</li></ul>
+            <h3><span class="romaji">yakimono</span> Straight off the grill: Actions &amp; logs</h3>
+            <p>Click any workflow run to inspect its jobs, steps and searchable logs right inside
+              Repokase — failing jobs open first. Re-run only failed jobs, cancel active runs,
+              and trigger <code>workflow_dispatch</code> workflows from a form generated straight
+              from the workflow YAML.</p>
+            <ul class="garnish"><li>inline job logs</li><li>filter &amp; copy</li><li>re-run failed</li><li>run workflow…</li></ul>
           </div>
-          <figure class="window"><img src="screenshots/run-workflow.png" width="1600" height="900" loading="lazy"
-            alt="Run workflow dialog with version, channel and draft inputs"></figure>
+          <div class="shot-deck" data-shot-group>
+            <div class="shot-tabs" role="tablist" aria-label="Actions views">
+              <button type="button" role="tab" aria-selected="true"
+                data-shot="screenshots/actions-logs.png"
+                data-alt="Inline Actions Run Inspector with jobs, steps and searchable job log viewer">Job logs</button>
+              <button type="button" role="tab" aria-selected="false"
+                data-shot="screenshots/run-workflow.png"
+                data-alt="Run workflow dialog with version, channel and draft inputs">Run workflow</button>
+            </div>
+            <figure class="window"><img src="screenshots/actions-logs.png" width="1600" height="900" loading="lazy"
+              alt="Inline Actions Run Inspector with jobs, steps and searchable job log viewer"></figure>
+          </div>
         </li>
 
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">煮物</span><span class="num">05</span></div>
           <div class="course-body">
-            <h3><span class="romaji">nimono</span> Slow-simmered traffic</h3>
-            <p>GitHub forgets views and clones after 14 days. Repokase records them daily
-              into its own database, so the charts keep growing. An optional systemd user
-              timer keeps recording on days you don't open the app.</p>
+            <h3><span class="romaji">nimono</span> Slow-simmered traffic &amp; health</h3>
+            <p>GitHub forgets views and clones after 14 days. Repokase records them daily into
+              SQLite so your charts keep growing, paired with batched GraphQL health checks across
+              every repository. An optional systemd user timer records traffic even on days you
+              don't open the app.</p>
             <ul class="garnish"><li>views · clones · referrers</li><li>repokase-traffic.timer</li></ul>
+            <ul class="badges badges-inline" aria-label="Health badges">
+              <li class="badge bad">CI failing</li>
+              <li class="badge bad">security</li>
+              <li class="badge warn">stale PRs</li>
+              <li class="badge warn">no README</li>
+              <li class="badge warn">no license</li>
+              <li class="badge muted">inactive</li>
+            </ul>
           </div>
           <figure class="window"><img src="screenshots/details-traffic.png" width="1600" height="900" loading="lazy"
-            alt="Traffic history charts for views and clones with top referrers"></figure>
+            alt="Insights tab with side-by-side Views and Clones traffic charts, top referrers and health audit"></figure>
         </li>
 
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">酢の物</span><span class="num">06</span></div>
           <div class="course-body">
-            <h3><span class="romaji">sunomono</span> A sharp palate: health</h3>
-            <p>After every refresh, a few batched GraphQL requests check each repo, and the
-              most serious problem shows up as a badge in the list.</p>
+            <h3><span class="romaji">sunomono</span> Explore GitHub &amp; your local clones</h3>
+            <p>Browse your <strong>Starred</strong> repositories or search all of GitHub, star and
+              fork in one click. Point Preferences at your local projects folder and Repokase
+              detects every clone automatically — showing live branch &amp; dirty status with
+              one-click <strong>Clone</strong>, <strong>Terminal</strong> and
+              <strong>Folder</strong> buttons.</p>
+            <ul class="garnish"><li>Starred &amp; Search</li><li>Star / Fork</li><li>local: main ●</li><li>Open terminal</li></ul>
           </div>
-          <ul class="badges" aria-label="Health badges">
-            <li class="badge bad">CI failing</li>
-            <li class="badge bad">security</li>
-            <li class="badge warn">stale PRs</li>
-            <li class="badge warn">no README</li>
-            <li class="badge warn">no license</li>
-            <li class="badge muted">inactive</li>
-          </ul>
+          <figure class="window"><img src="screenshots/explore.png" width="1600" height="900" loading="lazy"
+            alt="Explore view showing Starred repositories, local cloned detection and one-click Terminal and Clone buttons"></figure>
         </li>
 
         <li class="course">
           <div class="course-mark" aria-hidden="true"><span class="kanji" lang="ja">御飯</span><span class="num">07</span></div>
           <div class="course-body">
-            <h3><span class="romaji">gohan</span> The staples: bulk, categories, organizations</h3>
-            <p>Mark a handful of repos with <kbd>x</kbd> and archive them together or file
-              them into a category. Organizations get their own place in the sidebar: one
-              click narrows the list to an org and opens its people and settings.</p>
-            <ul class="garnish"><li>x · mark</li><li>1–9 · category</li><li>Ctrl+A · mark all</li></ul>
+            <h3><span class="romaji">gohan</span> Native to Omarchy, half-screen or full</h3>
+            <p>A real Qt Quick desktop app, not an Electron web view. It uses Wayland app ID
+              <code>repokase</code> for your Hyprland window rules, follows your system monospace
+              font, organizes repos with local categories and organizations, and stacks cleanly in
+              Omarchy's half-screen tiles.</p>
+            <ul class="garnish"><li>class:repokase</li><li>half-screen ready</li><li>local categories</li><li>F1 · shortcuts</li></ul>
           </div>
-          <figure class="window"><img src="screenshots/hero.png" width="1600" height="900" loading="lazy"
-            alt="Sidebar with categories and an Organizations section"></figure>
+          <figure class="window narrow"><img src="screenshots/narrow.png" width="760" height="900" loading="lazy"
+            alt="Repokase repo workspace stacked cleanly in a narrow half-screen tile"></figure>
         </li>
 
         <li class="course dessert">
@@ -232,10 +288,10 @@
               <img src="screenshots/hero.png" width="1600" height="900" loading="lazy" alt="">
               <span>ristretto</span></button>
             <button type="button" data-set-theme="tokyo-night">
-              <img src="screenshots/theme-tokyo-night.png" width="1200" height="740" loading="lazy" alt="">
+              <img src="screenshots/theme-tokyo-night.png" width="1600" height="900" loading="lazy" alt="">
               <span>tokyo-night</span></button>
             <button type="button" data-set-theme="catppuccin-latte">
-              <img src="screenshots/theme-latte.png" width="1200" height="740" loading="lazy" alt="">
+              <img src="screenshots/theme-latte.png" width="1600" height="900" loading="lazy" alt="">
               <span>catppuccin-latte</span></button>
           </div>
         </li>
@@ -249,18 +305,18 @@
         <h2 id="keys-title">Eat with your keyboard</h2>
       </header>
       <dl class="keygrid">
-        <div><dt><kbd>j</kbd><kbd>k</kbd></dt><dd>move through the list</dd></div>
-        <div><dt><kbd>/</kbd></dt><dd>search</dd></div>
-        <div><dt><kbd>Enter</kbd></dt><dd>details</dd></div>
-        <div><dt><kbd>o</kbd></dt><dd>open on GitHub</dd></div>
-        <div><dt><kbd>c</kbd></dt><dd>copy URL</dd></div>
-        <div><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>toggle a category</dd></div>
-        <div><dt><kbd>e</kbd></dt><dd>edit description</dd></div>
-        <div><dt><kbd>Shift</kbd><kbd>A</kbd></dt><dd>archive</dd></div>
-        <div><dt><kbd>Shift</kbd><kbd>V</kbd></dt><dd>visibility</dd></div>
-        <div><dt><kbd>Shift</kbd><kbd>T</kbd></dt><dd>transfer</dd></div>
-        <div><dt><kbd>x</kbd></dt><dd>mark for bulk</dd></div>
-        <div><dt><kbd>Ctrl</kbd><kbd>R</kbd></dt><dd>refresh</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>command palette</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Attention / Inbox / Repos / PRs / Issues / Explore</dd></div>
+        <div><dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>switch workspace tabs</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>N</kbd></dt><dd>new repository</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>I</kbd></dt><dd>Full / Split repo view</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>,</kbd></dt><dd>preferences</dd></div>
+        <div><dt><kbd>j</kbd><kbd>k</kbd></dt><dd>move through lists</dd></div>
+        <div><dt><kbd>/</kbd></dt><dd>search repositories</dd></div>
+        <div><dt><kbd>Enter</kbd></dt><dd>open workspace</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>go back / clear</dd></div>
+        <div><dt><kbd>x</kbd></dt><dd>mark for bulk actions</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>R</kbd></dt><dd>refresh from GitHub</dd></div>
       </dl>
     </section>
 
@@ -279,11 +335,11 @@
           <p>Nothing is sent anywhere except <code>github.com</code> and
             <code>api.github.com</code>. No telemetry, no accounts, no server of ours.</p></li>
         <li><h3>Minimal permissions</h3>
-          <p><code>read:org</code>, <code>read:user</code>, <code>repo</code> and <code>workflow</code> at sign-in.
-            <code>delete_repo</code> only the first time you delete something, after
-            Repokase explains why.</p></li>
+          <p><code>notifications</code>, <code>read:org</code>, <code>read:user</code>,
+            <code>repo</code> and <code>workflow</code> at sign-in. <code>delete_repo</code>
+            only the first time you delete something, after Repokase explains why.</p></li>
         <li><h3>A cache you can throw away</h3>
-          <p>Repos, runs, categories and traffic live in one SQLite file under
+          <p>Repos, READMEs, runs, categories and traffic live in one SQLite file under
             <code>~/.local/share/repokase</code>. Delete it any time; the next refresh
             rebuilds what came from GitHub.</p></li>
       </ul>
