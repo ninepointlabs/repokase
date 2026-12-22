@@ -24,6 +24,6 @@ pkgbase = repokase
 	optdepends = kwallet: alternative Secret Service provider
 	optdepends = xdg-utils: open GitHub pages in your browser
 	source = repokase-0.3.0.tar.gz::https://github.com/ninepointlabs/repokase/archive/refs/tags/v0.3.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = 3b112585f163d7004454f24b144820941e479b872f122e26ddec9fad0ba2ab4c
 
 pkgname = repokase

@@ -26,7 +26,7 @@ optdepends=(
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 checkdepends=('python-pytest' 'python-pytest-asyncio' 'python-respx')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('3b112585f163d7004454f24b144820941e479b872f122e26ddec9fad0ba2ab4c')
 
 build() {
   cd "$pkgname-$pkgver"
